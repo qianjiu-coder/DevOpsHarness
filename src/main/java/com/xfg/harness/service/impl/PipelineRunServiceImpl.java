@@ -82,6 +82,24 @@ public class PipelineRunServiceImpl implements PipelineRunService {
 
     @Override
     public Long triggerRun(Long projectId, String overrideEnvType, String triggerBy) {
+        return createAndDispatchRun(projectId, overrideEnvType, triggerBy, null, null, null);
+    }
+
+    @Override
+    public Long triggerWebhookRun(Long projectId,
+                                  String gitBranch,
+                                  String gitCommitSha,
+                                  String gitCommitMsg,
+                                  String triggerBy) {
+        return createAndDispatchRun(projectId, null, triggerBy, gitBranch, gitCommitSha, gitCommitMsg);
+    }
+
+    private Long createAndDispatchRun(Long projectId,
+                                      String overrideEnvType,
+                                      String triggerBy,
+                                      String gitBranch,
+                                      String gitCommitSha,
+                                      String gitCommitMsg) {
         Project project = projectService.getProjectById(projectId);
 
         String effectiveEnv = (overrideEnvType != null && !overrideEnvType.isBlank())
@@ -89,12 +107,15 @@ public class PipelineRunServiceImpl implements PipelineRunService {
                 : (project.getEnvType() != null ? project.getEnvType() : "DEV");
         String effectiveSandbox = SandboxMode.normalize(project.getSandboxMode());
         String effectiveTrigger = (triggerBy != null && !triggerBy.isBlank())
-                ? triggerBy.trim().toUpperCase() : "MANUAL";
+                ? triggerBy.trim() : "MANUAL";
 
         PipelineRun run = new PipelineRun();
         run.setProjectId(projectId);
         run.setStatus(PipelineStatus.PENDING);
         run.setTriggerBy(effectiveTrigger);
+        run.setGitBranch(gitBranch != null ? gitBranch : project.getGitBranch());
+        run.setGitCommitSha(gitCommitSha);
+        run.setGitCommitMsg(gitCommitMsg);
         run.setEnvType(effectiveEnv);
         run.setSandboxMode(effectiveSandbox);
         run.setCurrentStepOrder(0);
@@ -103,9 +124,9 @@ public class PipelineRunServiceImpl implements PipelineRunService {
 
         sseLogBroadcaster.initRun(run.getId());
 
-        log.info("[接收构建触发请求] runId={}, projectId={}, env={}, sandbox={}, canary={}, 请求线程={}",
-                run.getId(), projectId, effectiveEnv, effectiveSandbox,
-                project.getCanaryEnabled(), Thread.currentThread().getName());
+        log.info("[接收构建触发请求] runId={}, projectId={}, triggerBy={}, branch={}, sha={}, env={}, sandbox={}",
+                run.getId(), projectId, effectiveTrigger, run.getGitBranch(),
+                gitCommitSha, effectiveEnv, effectiveSandbox);
 
         pipelineAsyncExecutor.executePipelineAsync(run.getId(), project);
         return run.getId();

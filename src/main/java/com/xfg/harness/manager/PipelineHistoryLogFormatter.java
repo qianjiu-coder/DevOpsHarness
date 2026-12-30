@@ -47,14 +47,25 @@ public class PipelineHistoryLogFormatter {
         String projName = project != null ? project.getName() : ("Project-" + run.getProjectId());
         String env = run.getEnvType() != null ? run.getEnvType() : "DEV";
         String sandbox = run.getSandboxMode() != null ? run.getSandboxMode() : "HOST";
+        String gitMeta = (run.getGitCommitSha() != null && !run.getGitCommitSha().isBlank())
+                ? String.format(" | Git: %s@%s",
+                run.getGitBranch() != null ? run.getGitBranch() : "HEAD", run.getGitCommitSha())
+                : "";
 
         if (forResumeSeed) {
-            lines.add(String.format("=== [MiniHarness] 流水线 #%d 历史上下文还原 | 项目: %s | 环境: %s | 隔离: %s ===",
-                    run.getId(), projName, env, sandbox));
+            lines.add(String.format("=== [MiniHarness] 流水线 #%d 历史上下文还原 | 项目: %s%s | 环境: %s | 隔离: %s ===",
+                    run.getId(), projName, gitMeta, env, sandbox));
         } else {
-            lines.add(String.format("=== [MiniHarness] 构建记录 #%d | 项目: %s | 环境: %s | 隔离: %s | 状态: %s | 耗时: %dms ===",
-                    run.getId(), projName, env, sandbox, run.getStatus(),
+            lines.add(String.format("=== [MiniHarness] 构建记录 #%d | 项目: %s%s | 环境: %s | 隔离: %s | 状态: %s | 耗时: %dms ===",
+                    run.getId(), projName, gitMeta, env, sandbox, run.getStatus(),
                     run.getDurationMs() != null ? run.getDurationMs() : 0L));
+        }
+        if (run.getGitCommitSha() != null && !run.getGitCommitSha().isBlank()) {
+            lines.add(String.format("[GIT-SCM] 锁定版本: branch=%s | commit=%s | trigger=%s | msg=\"%s\"",
+                    run.getGitBranch() != null ? run.getGitBranch() : "-",
+                    run.getGitCommitSha(),
+                    run.getTriggerBy() != null ? run.getTriggerBy() : "MANUAL",
+                    run.getGitCommitMsg() != null ? run.getGitCommitMsg() : ""));
         }
 
         // 1. 还原责任链发布策略门禁审计明细

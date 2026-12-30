@@ -14,6 +14,8 @@ public interface ProjectService {
 
     Project getProjectById(Long id);
 
+    Project getProjectByName(String name);
+
     List<Project> listProjects();
 
     Project updateProject(Long id, ProjectSaveReq req);

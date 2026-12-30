@@ -24,6 +24,15 @@ public interface PipelineRunService {
     Long triggerRun(Long projectId, String overrideEnvType, String triggerBy);
 
     /**
+     * 由 Git Webhook Push 事件自动触发构建流水线，预置推送分支、Commit SHA 与提交说明
+     */
+    Long triggerWebhookRun(Long projectId,
+                           String gitBranch,
+                           String gitCommitSha,
+                           String gitCommitMsg,
+                           String triggerBy);
+
+    /**
      * 查询某次运行的详情
      */
     PipelineRun getRunById(Long runId);

@@ -19,6 +19,12 @@ public class GlobalExceptionHandler {
         return Result.fail(400, e.getMessage());
     }
 
+    @ExceptionHandler(SecurityException.class)
+    public Result<Void> handleSecurityException(SecurityException e) {
+        log.warn("鉴权或签名校验拦截: {}", e.getMessage());
+        return Result.fail(401, e.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Result<Void> handleValidation(MethodArgumentNotValidException e) {
         String msg = e.getBindingResult().getFieldError() != null

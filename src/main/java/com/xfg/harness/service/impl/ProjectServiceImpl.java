@@ -48,6 +48,18 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
+    public Project getProjectByName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("项目名称不能为空");
+        }
+        Project project = projectMapper.selectByName(name.trim());
+        if (project == null) {
+            throw new IllegalArgumentException("未找到名称为 [" + name + "] 的交付项目");
+        }
+        return project;
+    }
+
+    @Override
     public List<Project> listProjects() {
         return projectMapper.selectAll();
     }

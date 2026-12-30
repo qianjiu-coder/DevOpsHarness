@@ -12,6 +12,8 @@ import com.xfg.harness.entity.PipelineApproval;
 import com.xfg.harness.entity.PipelineRun;
 import com.xfg.harness.entity.PipelineStep;
 import com.xfg.harness.entity.Project;
+import com.xfg.harness.git.GitRevisionSnapshot;
+import com.xfg.harness.git.GitWorkspaceManager;
 import com.xfg.harness.mapper.PipelineApprovalMapper;
 import com.xfg.harness.mapper.PipelineRunMapper;
 import com.xfg.harness.mapper.PipelineStepMapper;
@@ -56,6 +58,7 @@ public class PipelineAsyncExecutor {
     private final PipelineRunMapper pipelineRunMapper;
     private final PipelineStepMapper pipelineStepMapper;
     private final PipelineApprovalMapper pipelineApprovalMapper;
+    private final GitWorkspaceManager gitWorkspaceManager;
     private final ReleasePolicyChainEngine policyChainEngine;
     private final SandboxExecutionRouter sandboxExecutionRouter;
     private final CanaryReleaseService canaryReleaseService;
@@ -67,6 +70,7 @@ public class PipelineAsyncExecutor {
     public PipelineAsyncExecutor(PipelineRunMapper pipelineRunMapper,
                                  PipelineStepMapper pipelineStepMapper,
                                  PipelineApprovalMapper pipelineApprovalMapper,
+                                 GitWorkspaceManager gitWorkspaceManager,
                                  ReleasePolicyChainEngine policyChainEngine,
                                  SandboxExecutionRouter sandboxExecutionRouter,
                                  CanaryReleaseService canaryReleaseService,
@@ -77,6 +81,7 @@ public class PipelineAsyncExecutor {
         this.pipelineRunMapper = pipelineRunMapper;
         this.pipelineStepMapper = pipelineStepMapper;
         this.pipelineApprovalMapper = pipelineApprovalMapper;
+        this.gitWorkspaceManager = gitWorkspaceManager;
         this.policyChainEngine = policyChainEngine;
         this.sandboxExecutionRouter = sandboxExecutionRouter;
         this.canaryReleaseService = canaryReleaseService;
@@ -125,6 +130,18 @@ public class PipelineAsyncExecutor {
         try {
             List<StepConfigItem> stepConfigs = parseStepsConfig(project.getStepsConfig());
             List<PipelineStep> persistedSteps = initPendingSteps(runId, project, sandboxMode, stepConfigs);
+
+            // Pre-Stage: 真实 Git 代码检出 (clone / fetch / pull) 与当前 HEAD Commit SHA 溯源落盘
+            GitRevisionSnapshot gitSnap = gitWorkspaceManager.prepareAndInspectWorkspace(
+                    project, line -> sseLogBroadcaster.broadcast(runId, line));
+            if (gitSnap.isGitRepository()) {
+                PipelineRun gitUpdate = new PipelineRun();
+                gitUpdate.setId(runId);
+                gitUpdate.setGitBranch(gitSnap.getBranch());
+                gitUpdate.setGitCommitSha(gitSnap.getCommitSha());
+                gitUpdate.setGitCommitMsg(gitSnap.getCommitMessage());
+                pipelineRunMapper.updateById(gitUpdate);
+            }
 
             // Stage 0: 责任链发布策略门禁
             sseLogBroadcaster.broadcast(runId,
