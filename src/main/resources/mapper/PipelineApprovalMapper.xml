@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xfg.harness.mapper.PipelineApprovalMapper">
+
+    <sql id="Base_Column_List">
+        id, run_id, step_order, gate_type, status,
+        suspend_reason, approver, approval_comment,
+        expire_time, decide_time, create_time
+    </sql>
+
+    <insert id="insert" parameterType="com.xfg.harness.entity.PipelineApproval"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_pipeline_approval (
+            run_id, step_order, gate_type, status, suspend_reason, expire_time
+        ) VALUES (
+            #{runId}, #{stepOrder}, #{gateType}, #{status}, #{suspendReason}, #{expireTime}
+        )
+    </insert>
+
+    <select id="selectById" resultType="com.xfg.harness.entity.PipelineApproval">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_approval
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectPendingByRunId" resultType="com.xfg.harness.entity.PipelineApproval">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_approval
+        WHERE run_id = #{runId}
+          AND status = 'PENDING'
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectByRunId" resultType="com.xfg.harness.entity.PipelineApproval">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_approval
+        WHERE run_id = #{runId}
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectExpiredPending" resultType="com.xfg.harness.entity.PipelineApproval">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_approval
+        WHERE status = 'PENDING'
+          AND expire_time &lt;= #{now}
+        ORDER BY id ASC
+    </select>
+
+    <update id="casDecide">
+        UPDATE t_pipeline_approval
+        SET status = #{targetStatus},
+            approver = #{approver},
+            approval_comment = #{approvalComment},
+            decide_time = #{decideTime}
+        WHERE id = #{id}
+          AND status = 'PENDING'
+    </update>
+
+</mapper>
