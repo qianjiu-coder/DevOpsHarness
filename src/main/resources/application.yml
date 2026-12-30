@@ -20,15 +20,28 @@ mybatis:
     # 开发阶段打印 SQL 语句到控制台，方便排查问题
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
-# 自定义平台运行与 AI 排障配置 (Day 3 ~ Day 5 使用)
+# 自定义平台运行、门禁、审批与容器沙箱配置 (Week 1 + Week 2)
 harness:
   runner:
     # 单步骤默认最大超时时间(秒)
     step-timeout-seconds: 300
-    # Windows 控制台默认字符集 (中文 Windows cmd 默认为 GBK)
+    # Windows 控制台默认字符集 (中文 Windows cmd 默认为 GBK；Docker 容器固定使用 UTF-8)
     console-charset: GBK
+  policy:
+    # 全局封网演练开关（开启后所有 PROD 发布将在变更时间窗门禁被升级或阻断）
+    freeze-window-active: false
+    # 生产环境是否要求 Git 工作区无未提交脏修改（false=仅记录审计告警并升级人工审批，true=硬阻断）
+    prod-strict-clean-git: false
+  approval:
+    # 人工审批单默认有效等待时长(分钟)，超时未批由后台定时任务自动收敛为 REJECTED/EXPIRED
+    expire-minutes: 120
+  sandbox:
+    # 是否自动将宿主机 Maven 本地仓库 (~/.m2/repository) 只读/缓存挂载进容器加速构建
+    mount-maven-repo: true
+    # 容器最大进程数限制 (--pids-limit)，防止 Fork 炸弹耗尽宿主机 PID
+    pids-limit: 256
   ai:
-    # Day 5 接入大模型排障时开启；未配置 API Key 时可保持 mock-enabled: true 先跑通全流程
+    # 未配置 API Key 时保持 mock-enabled: true 可体验本地规则感知排障；填入 API Key 并设为 false 切换真实大模型
     mock-enabled: true
     base-url: https://api.deepseek.com/v1/chat/completions
     api-key: ${AI_API_KEY:}

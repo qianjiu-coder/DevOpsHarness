@@ -16,25 +16,25 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 基于 Spring MVC 原生 SseEmitter 的实时构建日志广播中心 (Day 4 核心组件)
+ * 基于 Spring MVC 原生 SseEmitter 的实时构建日志广播中心 (Week 2 扩展审批挂起释放连接与断点历史衔接)
  *
- * 重点解决三个真实生产痛点：
- * 1. 晚订阅丢前几行日志：维护运行期内存日志缓冲 (activeLogBuffers)，浏览器晚 2 秒连上来也能先补齐前面已输出的日志，再无缝接上实时流；
- * 2. 客户端关网页断连报错：捕获 send() 的 IOException 自动剔除失效连接，绝不影响后台正在跑的构建线程；
- * 3. 防内存泄漏：流水线执行结束进入 finally 时统一 complete 并清空 Map 中的缓冲与连接列表。
+ * 核心工程保障：
+ * 1. 晚订阅补齐：维护运行期内存缓冲，浏览器晚连上来也能先补齐已输出日志，再无缝接上实时流；
+ * 2. 审批挂起零连接泄漏：进入 WAITING_APPROVAL 时主动下发 paused 事件并优雅释放内存缓冲与 Servlet 长连接；
+ * 3. 断点唤醒历史续接：人工批准恢复执行时，通过 initRunWithHistory 预装挂起前历史日志，保证控制台完整连贯。
  */
 @Component
 public class SseLogBroadcaster {
 
     private static final Logger log = LoggerFactory.getLogger(SseLogBroadcaster.class);
 
-    /** SSE 连接最长保持时间：10 分钟 */
     private static final long SSE_TIMEOUT_MS = 10 * 60 * 1000L;
+    private static final MediaType UTF8_TEXT = new MediaType("text", "plain", StandardCharsets.UTF_8);
 
     /** runId -> 当前订阅该流水线实时日志的所有浏览器连接 */
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> activeEmitters = new ConcurrentHashMap<>();
 
-    /** runId -> 当前正在运行的流水线已产生的日志行缓冲（运行结束后立即销毁释放内存） */
+    /** runId -> 当前正在运行的流水线已产生的日志行缓冲（运行结束或挂起时立即销毁释放内存） */
     private final Map<Long, List<String>> activeLogBuffers = new ConcurrentHashMap<>();
 
     /**
@@ -46,8 +46,17 @@ public class SseLogBroadcaster {
     }
 
     /**
-     * 判断某次运行是否仍在实时广播生命周期内
+     * 审批通过后从断点恢复执行时，预置挂起前的历史日志快照，保证新订阅端画面上下文完整
      */
+    public void initRunWithHistory(Long runId, List<String> seedHistoryLines) {
+        List<String> buffer = Collections.synchronizedList(new ArrayList<>());
+        if (seedHistoryLines != null && !seedHistoryLines.isEmpty()) {
+            buffer.addAll(seedHistoryLines);
+        }
+        activeLogBuffers.put(runId, buffer);
+        activeEmitters.putIfAbsent(runId, new CopyOnWriteArrayList<>());
+    }
+
     public boolean isRunActive(Long runId) {
         return activeLogBuffers.containsKey(runId);
     }
@@ -61,7 +70,6 @@ public class SseLogBroadcaster {
                 activeEmitters.computeIfAbsent(runId, k -> new CopyOnWriteArrayList<>());
         emitters.add(emitter);
 
-        // 注册连接关闭、超时、异常时的自动清理回调
         Runnable cleanup = () -> removeEmitter(runId, emitter);
         emitter.onCompletion(cleanup);
         emitter.onTimeout(() -> {
@@ -70,7 +78,6 @@ public class SseLogBroadcaster {
         });
         emitter.onError(ex -> cleanup.run());
 
-        // 先把连接建立前已经产生的运行期缓冲日志一次性补发给当前浏览器
         List<String> bufferedLines = activeLogBuffers.get(runId);
         if (bufferedLines != null) {
             List<String> snapshot;
@@ -85,7 +92,6 @@ public class SseLogBroadcaster {
             }
         }
 
-        // 如果补发期间该流水线刚好结束了，直接正常关闭连接
         if (!activeLogBuffers.containsKey(runId)) {
             removeEmitter(runId, emitter);
             emitter.complete();
@@ -115,15 +121,52 @@ public class SseLogBroadcaster {
     }
 
     /**
-     * 流水线结束时发送结束事件，主动完成所有 SSE 连接并释放内存缓冲
+     * 流水线进入 WAITING_APPROVAL 人工挂起时：通知前端切换为审批挂起态，并立即释放内存缓冲与 Tomcat 长连接
+     */
+    public void pauseRun(Long runId, String pauseStatus) {
+        closeAndDrainEmitters(runId, "paused", pauseStatus);
+    }
+
+    /**
+     * 流水线终态结束时发送 done 事件，主动关闭所有 SSE 连接并释放内存缓冲
      */
     public void completeRun(Long runId, String finalStatus) {
+        closeAndDrainEmitters(runId, "done", finalStatus);
+    }
+
+    /**
+     * 针对当前处于 WAITING_APPROVAL 挂起状态的记录，一次性回放挂起前日志并发送 paused 事件
+     */
+    public SseEmitter replayPausedLines(List<String> historyLines, String pauseStatus) {
+        return replayWithTerminalEvent(historyLines, "paused", pauseStatus);
+    }
+
+    /**
+     * 针对已经终态结束的历史记录，一次性回放数据库日志并发送 done 事件
+     */
+    public SseEmitter replayHistoryLines(List<String> historyLines, String finalStatus) {
+        return replayWithTerminalEvent(historyLines, "done", finalStatus);
+    }
+
+    private SseEmitter replayWithTerminalEvent(List<String> historyLines, String eventName, String statusPayload) {
+        SseEmitter emitter = new SseEmitter(30_000L);
+        for (String line : historyLines) {
+            if (!safeSend(emitter, "log", line)) {
+                return emitter;
+            }
+        }
+        safeSend(emitter, eventName, statusPayload);
+        emitter.complete();
+        return emitter;
+    }
+
+    private void closeAndDrainEmitters(Long runId, String terminalEvent, String payload) {
         CopyOnWriteArrayList<SseEmitter> emitters = activeEmitters.remove(runId);
         activeLogBuffers.remove(runId);
 
         if (emitters != null) {
             for (SseEmitter emitter : emitters) {
-                safeSend(emitter, "done", finalStatus);
+                safeSend(emitter, terminalEvent, payload);
                 try {
                     emitter.complete();
                 } catch (Exception ignored) {
@@ -131,23 +174,6 @@ public class SseLogBroadcaster {
             }
         }
     }
-
-    /**
-     * 针对已经结束的历史构建记录，一次性回放数据库日志并立即关闭 SSE 流
-     */
-    public SseEmitter replayHistoryLines(List<String> historyLines, String finalStatus) {
-        SseEmitter emitter = new SseEmitter(30_000L);
-        for (String line : historyLines) {
-            if (!safeSend(emitter, "log", line)) {
-                return emitter;
-            }
-        }
-        safeSend(emitter, "done", finalStatus);
-        emitter.complete();
-        return emitter;
-    }
-
-    private static final MediaType UTF8_TEXT = new MediaType("text", "plain", StandardCharsets.UTF_8);
 
     private boolean safeSend(SseEmitter emitter, String eventName, String data) {
         try {

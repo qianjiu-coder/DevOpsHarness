@@ -1,28 +1,41 @@
 package com.xfg.harness.service.impl;
 
+import com.xfg.harness.common.ApprovalStatus;
 import com.xfg.harness.common.PipelineStatus;
+import com.xfg.harness.common.SandboxMode;
+import com.xfg.harness.dto.ApprovalDecisionReq;
+import com.xfg.harness.entity.PipelineApproval;
 import com.xfg.harness.entity.PipelineRun;
 import com.xfg.harness.entity.PipelineStep;
 import com.xfg.harness.entity.Project;
 import com.xfg.harness.manager.PipelineAsyncExecutor;
+import com.xfg.harness.manager.PipelineHistoryLogFormatter;
 import com.xfg.harness.manager.SseLogBroadcaster;
+import com.xfg.harness.mapper.PipelineApprovalMapper;
 import com.xfg.harness.mapper.PipelineRunMapper;
 import com.xfg.harness.mapper.PipelineStepMapper;
+import com.xfg.harness.policy.PolicyDecision;
 import com.xfg.harness.service.AiDiagnosisService;
 import com.xfg.harness.service.PipelineRunService;
 import com.xfg.harness.service.ProjectService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 流水线运行编排业务实现类 (Day 5 已集成 AI 故障诊断与重新诊断能力)
+ * 流水线运行编排与人工审批核心业务实现类 (Week 2 完整版)
+ *
+ * 工程亮点：
+ * 1. 双重 CAS 乐观状态流转 (t_pipeline_approval + t_pipeline_run)：彻底杜绝多人并发点击审批导致的重复投递发布事故；
+ * 2. 事务提交后投递异步线程 (afterCommit Hook)：确保审批状态变更已在 MySQL 提交可见后，才唤醒后台续跑线程读取快照，规避脏读/读不到最新状态竞态！
  */
 @Service
 public class PipelineRunServiceImpl implements PipelineRunService {
@@ -32,38 +45,60 @@ public class PipelineRunServiceImpl implements PipelineRunService {
     private final ProjectService projectService;
     private final PipelineRunMapper pipelineRunMapper;
     private final PipelineStepMapper pipelineStepMapper;
+    private final PipelineApprovalMapper pipelineApprovalMapper;
     private final PipelineAsyncExecutor pipelineAsyncExecutor;
     private final SseLogBroadcaster sseLogBroadcaster;
+    private final PipelineHistoryLogFormatter historyLogFormatter;
     private final AiDiagnosisService aiDiagnosisService;
 
     public PipelineRunServiceImpl(ProjectService projectService,
                                   PipelineRunMapper pipelineRunMapper,
                                   PipelineStepMapper pipelineStepMapper,
+                                  PipelineApprovalMapper pipelineApprovalMapper,
                                   PipelineAsyncExecutor pipelineAsyncExecutor,
                                   SseLogBroadcaster sseLogBroadcaster,
+                                  PipelineHistoryLogFormatter historyLogFormatter,
                                   AiDiagnosisService aiDiagnosisService) {
         this.projectService = projectService;
         this.pipelineRunMapper = pipelineRunMapper;
         this.pipelineStepMapper = pipelineStepMapper;
+        this.pipelineApprovalMapper = pipelineApprovalMapper;
         this.pipelineAsyncExecutor = pipelineAsyncExecutor;
         this.sseLogBroadcaster = sseLogBroadcaster;
+        this.historyLogFormatter = historyLogFormatter;
         this.aiDiagnosisService = aiDiagnosisService;
     }
 
     @Override
     public Long triggerRun(Long projectId) {
+        return triggerRun(projectId, null, "MANUAL");
+    }
+
+    @Override
+    public Long triggerRun(Long projectId, String overrideEnvType, String triggerBy) {
         Project project = projectService.getProjectById(projectId);
+
+        String effectiveEnv = (overrideEnvType != null && !overrideEnvType.isBlank())
+                ? overrideEnvType.trim().toUpperCase()
+                : (project.getEnvType() != null ? project.getEnvType() : "DEV");
+        String effectiveSandbox = SandboxMode.normalize(project.getSandboxMode());
+        String effectiveTrigger = (triggerBy != null && !triggerBy.isBlank())
+                ? triggerBy.trim().toUpperCase() : "MANUAL";
 
         PipelineRun run = new PipelineRun();
         run.setProjectId(projectId);
         run.setStatus(PipelineStatus.PENDING);
-        run.setTriggerBy("MANUAL");
+        run.setTriggerBy(effectiveTrigger);
+        run.setEnvType(effectiveEnv);
+        run.setSandboxMode(effectiveSandbox);
+        run.setCurrentStepOrder(0);
+        run.setPolicyDecision(PolicyDecision.PASS.name());
         pipelineRunMapper.insert(run);
 
         sseLogBroadcaster.initRun(run.getId());
 
-        log.info("[接收构建触发请求] runId={}, projectId={}, 请求线程={}",
-                run.getId(), projectId, Thread.currentThread().getName());
+        log.info("[接收构建触发请求] runId={}, projectId={}, env={}, sandbox={}, 请求线程={}",
+                run.getId(), projectId, effectiveEnv, effectiveSandbox, Thread.currentThread().getName());
 
         pipelineAsyncExecutor.executePipelineAsync(run.getId(), project);
         return run.getId();
@@ -90,6 +125,100 @@ public class PipelineRunServiceImpl implements PipelineRunService {
     }
 
     @Override
+    public List<PipelineApproval> listApprovalsByRun(Long runId) {
+        getRunById(runId);
+        return pipelineApprovalMapper.selectByRunId(runId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PipelineRun approveRun(Long runId, ApprovalDecisionReq req) {
+        PipelineRun run = getRunById(runId);
+        if (!PipelineStatus.WAITING_APPROVAL.equals(run.getStatus())) {
+            throw new IllegalArgumentException("当前流水线未处于待审批挂起状态 (当前状态: " + run.getStatus() + ")");
+        }
+
+        PipelineApproval pending = pipelineApprovalMapper.selectPendingByRunId(runId);
+        if (pending == null) {
+            throw new IllegalArgumentException("未找到 runId=" + runId + " 关联的待处理审批单");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (pending.getExpireTime() != null && pending.getExpireTime().isBefore(now)) {
+            throw new IllegalArgumentException("该审批单已于 " + pending.getExpireTime() + " 超时失效，请重新触发构建");
+        }
+
+        String approver = req.getApprover().trim();
+        String comment = (req.getComment() == null || req.getComment().isBlank())
+                ? "人工核验通过，准予继续执行" : req.getComment().trim();
+
+        // 1. CAS 锁定审批单 (PENDING -> APPROVED)
+        int ticketUpdated = pipelineApprovalMapper.casDecide(
+                pending.getId(), ApprovalStatus.APPROVED, approver, comment, now);
+        if (ticketUpdated == 0) {
+            throw new IllegalArgumentException("审批单状态已变更，请勿并发重复提交审批");
+        }
+
+        // 2. CAS 推进主运行单状态 (WAITING_APPROVAL -> RUNNING)
+        int runUpdated = pipelineRunMapper.casTransitionStatus(
+                runId, PipelineStatus.WAITING_APPROVAL, PipelineStatus.RUNNING, null, null);
+        if (runUpdated == 0) {
+            throw new IllegalArgumentException("流水线状态已被其他请求更新，唤醒终止");
+        }
+
+        Project project = projectService.getProjectById(run.getProjectId());
+        PipelineApproval approvedTicket = pipelineApprovalMapper.selectById(pending.getId());
+
+        // 3. 事务提交成功后再异步投递断点续跑任务，防止异步线程读到未提交事务前的旧快照
+        runAfterCommit(() -> pipelineAsyncExecutor.resumePipelineAsync(runId, project, approvedTicket));
+
+        return pipelineRunMapper.selectById(runId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PipelineRun rejectRun(Long runId, ApprovalDecisionReq req) {
+        PipelineRun run = getRunById(runId);
+        if (!PipelineStatus.WAITING_APPROVAL.equals(run.getStatus())) {
+            throw new IllegalArgumentException("当前流水线未处于待审批挂起状态 (当前状态: " + run.getStatus() + ")");
+        }
+
+        PipelineApproval pending = pipelineApprovalMapper.selectPendingByRunId(runId);
+        if (pending == null) {
+            throw new IllegalArgumentException("未找到 runId=" + runId + " 关联的待处理审批单");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String approver = req.getApprover().trim();
+        String comment = (req.getComment() == null || req.getComment().isBlank())
+                ? "审批人驳回本次发布请求" : req.getComment().trim();
+
+        // 1. CAS 锁定审批单 (PENDING -> REJECTED)
+        int ticketUpdated = pipelineApprovalMapper.casDecide(
+                pending.getId(), ApprovalStatus.REJECTED, approver, comment, now);
+        if (ticketUpdated == 0) {
+            throw new IllegalArgumentException("审批单状态已变更，请勿并发重复操作");
+        }
+
+        String rejectSummary = String.format("人工审批驳回：[%s] 在步骤 #%d 卡点驳回执行，理由：%s",
+                approver, pending.getStepOrder(), comment);
+
+        // 2. CAS 收敛主运行单状态 (WAITING_APPROVAL -> REJECTED)
+        int runUpdated = pipelineRunMapper.casTransitionStatus(
+                runId, PipelineStatus.WAITING_APPROVAL, PipelineStatus.REJECTED, rejectSummary, now);
+        if (runUpdated == 0) {
+            throw new IllegalArgumentException("流水线状态已被其他请求更新");
+        }
+
+        // 3. 将挂起断点及后续未执行的步骤全部标记为 SKIPPED
+        pipelineStepMapper.skipPendingStepsFromOrder(runId, pending.getStepOrder());
+
+        log.info("[人工审批驳回] runId={}, approvalId={}, approver={}, reason={}",
+                runId, pending.getId(), approver, comment);
+        return pipelineRunMapper.selectById(runId);
+    }
+
+    @Override
     public SseEmitter subscribeRunLogs(Long runId) {
         PipelineRun run = getRunById(runId);
 
@@ -97,39 +226,27 @@ public class PipelineRunServiceImpl implements PipelineRunService {
             return sseLogBroadcaster.subscribe(runId);
         }
 
+        Project project = null;
+        try {
+            project = projectService.getProjectById(run.getProjectId());
+        } catch (Exception ignored) {
+        }
         List<PipelineStep> steps = pipelineStepMapper.selectByRunId(runId);
-        List<String> lines = new ArrayList<>();
-        lines.add(String.format("=== [MiniHarness] 历史构建回放 #%d | 状态: %s | 总耗时: %dms ===",
-                run.getId(), run.getStatus(), run.getDurationMs() != null ? run.getDurationMs() : 0L));
+        List<PipelineApproval> approvals = pipelineApprovalMapper.selectByRunId(runId);
+        List<String> lines = historyLogFormatter.buildHistoryLines(run, project, steps, approvals, false);
 
-        for (PipelineStep step : steps) {
-            lines.add(String.format(">>> [步骤 %d] %s | cmd: %s | 状态: %s (exitCode=%s)",
-                    step.getStepOrder(), step.getStepName(), step.getCommand(),
-                    step.getStatus(), step.getExitCode()));
-            if (step.getLogContent() != null && !step.getLogContent().isBlank()) {
-                Collections.addAll(lines, step.getLogContent().split("\r?\n"));
-            }
+        if (PipelineStatus.WAITING_APPROVAL.equals(run.getStatus())) {
+            return sseLogBroadcaster.replayPausedLines(lines, PipelineStatus.WAITING_APPROVAL);
         }
-        if (run.getErrorSummary() != null && !run.getErrorSummary().isBlank() && steps.isEmpty()) {
-            Collections.addAll(lines, run.getErrorSummary().split("\r?\n"));
-        }
-        if (run.getAiDiagnosis() != null && !run.getAiDiagnosis().isBlank()) {
-            lines.add("");
-            lines.add("--- [AI 智能排障报告] ---");
-            for (String diagLine : run.getAiDiagnosis().split("\r?\n")) {
-                lines.add("[AI诊断] " + diagLine);
-            }
-        }
-        lines.add(String.format("=== [MiniHarness] 构建 #%d 回放完毕 ===", run.getId()));
-
         return sseLogBroadcaster.replayHistoryLines(lines, run.getStatus());
     }
 
     @Override
     public String reDiagnoseFailedRun(Long runId) {
         PipelineRun run = getRunById(runId);
-        if (!PipelineStatus.FAILED.equals(run.getStatus())) {
-            throw new IllegalArgumentException("仅失败状态 (FAILED) 的流水线支持触发 AI 故障诊断，当前状态: " + run.getStatus());
+        if (!PipelineStatus.FAILED.equals(run.getStatus())
+                && !PipelineStatus.BLOCKED.equals(run.getStatus())) {
+            throw new IllegalArgumentException("仅失败 (FAILED) 或门禁阻断 (BLOCKED) 的流水线支持触发 AI 诊断，当前状态: " + run.getStatus());
         }
 
         Project project = projectService.getProjectById(run.getProjectId());
@@ -151,5 +268,18 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         pipelineRunMapper.updateById(update);
 
         return diagnosis;
+    }
+
+    private void runAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 }

@@ -4,14 +4,18 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * MiniHarness 启动类
- * 开启 @MapperScan 扫描 MyBatis 接口，开启 @EnableAsync 支持后台线程池异步跑流水线
+ * - @MapperScan: 扫描 MyBatis Mapper 接口
+ * - @EnableAsync: 支持后台有界线程池异步驱动构建与审批唤醒续跑
+ * - @EnableScheduling: 支持人工审批挂起单超时自动收敛巡检 (Week 2)
  */
 @SpringBootApplication
 @MapperScan("com.xfg.harness.mapper")
 @EnableAsync
+@EnableScheduling
 public class HarnessApplication {
 
     public static void main(String[] args) {

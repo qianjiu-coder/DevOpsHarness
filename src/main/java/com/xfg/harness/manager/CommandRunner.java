@@ -9,12 +9,14 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * 本机子进程命令执行器 (Day 3 核心底层组件)
+ * 本机子进程命令执行器 (Week 1 核心组件，Week 2 扩展环境变量隔离注入能力)
  *
  * 重点解决 Java ProcessBuilder 三个经典工程痛点：
  * 1. 缓冲区死锁：通过 redirectErrorStream(true) 合并标准输出与错误流，并用独立读取线程实时消费管道；
@@ -59,14 +61,17 @@ public class CommandRunner {
         }
     }
 
-    /**
-     * 在指定工作目录执行一条 Shell/CMD 命令
-     *
-     * @param workDir 工作目录
-     * @param command 要执行的命令字符串，例如 "mvn test-compile"
-     * @param onLine  每读到一行控制台输出时的实时回调 (Day 4 将直接用于 SSE 实时推流)
-     */
     public CommandResult execute(File workDir, String command, Consumer<String> onLine) throws Exception {
+        return execute(workDir, command, Collections.emptyMap(), onLine);
+    }
+
+    /**
+     * 在指定工作目录执行一条 Shell/CMD 命令，支持注入隔离环境变量
+     */
+    public CommandResult execute(File workDir,
+                                 String command,
+                                 Map<String, String> extraEnv,
+                                 Consumer<String> onLine) throws Exception {
         boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
         List<String> shellCmd = isWindows
                 ? List.of("cmd.exe", "/c", command)
@@ -74,14 +79,29 @@ public class CommandRunner {
 
         ProcessBuilder pb = new ProcessBuilder(shellCmd);
         pb.directory(workDir);
+        if (extraEnv != null && !extraEnv.isEmpty()) {
+            pb.environment().putAll(extraEnv);
+        }
         // 合并 stderr 到 stdout，避免错误流缓冲区满导致子进程死锁
         pb.redirectErrorStream(true);
 
         Charset charset = resolveCharset(isWindows);
+        return runProcessWithTimeout(pb, charset, stepTimeoutSeconds, onLine, null);
+    }
+
+    /**
+     * 通用受控进程启动与超时治理模板（供宿主机模式与 Docker 容器执行器复用）
+     *
+     * @param onTimeoutExtraCleanup 超时发生时的额外钩子（例如 Docker 模式下主动执行 docker rm -f 强杀后台孤儿容器）
+     */
+    public CommandResult runProcessWithTimeout(ProcessBuilder pb,
+                                               Charset charset,
+                                               long timeoutSeconds,
+                                               Consumer<String> onLine,
+                                               Runnable onTimeoutExtraCleanup) throws Exception {
         Process process = pb.start();
         StringBuilder fullLog = new StringBuilder();
 
-        // 启动独立守护线程实时抽干输出管道，防止阻塞主控线程的超时计时
         Thread readerThread = new Thread(() -> {
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(process.getInputStream(), charset))) {
@@ -99,12 +119,19 @@ public class CommandRunner {
         readerThread.setDaemon(true);
         readerThread.start();
 
-        boolean finished = process.waitFor(stepTimeoutSeconds, TimeUnit.SECONDS);
+        long effectiveTimeout = timeoutSeconds > 0 ? timeoutSeconds : stepTimeoutSeconds;
+        boolean finished = process.waitFor(effectiveTimeout, TimeUnit.SECONDS);
         if (!finished) {
-            // 超时未结束：先强杀所有子孙进程（如 cmd 拉起的 java/mvn 子进程），再杀父进程
+            if (onTimeoutExtraCleanup != null) {
+                try {
+                    onTimeoutExtraCleanup.run();
+                } catch (Exception ex) {
+                    log.warn("执行超时附加清理钩子异常", ex);
+                }
+            }
             killProcessTree(process);
             readerThread.join(2000L);
-            String timeoutNotice = "\n[HARNESS_TIMEOUT] 步骤执行超过最大限制 (" + stepTimeoutSeconds + " 秒)，已强制终止进程树！\n";
+            String timeoutNotice = "\n[HARNESS_TIMEOUT] 步骤执行超过最大限制 (" + effectiveTimeout + " 秒)，已强制终止进程树与关联沙箱！\n";
             fullLog.append(timeoutNotice);
             if (onLine != null) {
                 onLine.accept(timeoutNotice.trim());
@@ -112,9 +139,12 @@ public class CommandRunner {
             return new CommandResult(-1, fullLog.toString(), true);
         }
 
-        // 等待输出流最后几行完全读完
         readerThread.join(3000L);
         return new CommandResult(process.exitValue(), fullLog.toString(), false);
+    }
+
+    public long getStepTimeoutSeconds() {
+        return stepTimeoutSeconds;
     }
 
     private void killProcessTree(Process process) {

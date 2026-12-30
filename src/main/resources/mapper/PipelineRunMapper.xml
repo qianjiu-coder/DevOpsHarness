@@ -5,14 +5,20 @@
 <mapper namespace="com.xfg.harness.mapper.PipelineRunMapper">
 
     <sql id="Base_Column_List">
-        id, project_id, status, trigger_by, duration_ms,
-        error_summary, ai_diagnosis, start_time, end_time, create_time
+        id, project_id, status, trigger_by,
+        env_type, sandbox_mode, current_step_order, policy_decision, policy_report,
+        duration_ms, error_summary, ai_diagnosis, start_time, end_time, create_time
     </sql>
 
     <insert id="insert" parameterType="com.xfg.harness.entity.PipelineRun"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO t_pipeline_run (project_id, status, trigger_by, start_time)
-        VALUES (#{projectId}, #{status}, #{triggerBy}, #{startTime})
+        INSERT INTO t_pipeline_run (
+            project_id, status, trigger_by, env_type, sandbox_mode,
+            current_step_order, policy_decision, policy_report, start_time
+        ) VALUES (
+            #{projectId}, #{status}, #{triggerBy}, #{envType}, #{sandboxMode},
+            #{currentStepOrder}, #{policyDecision}, #{policyReport}, #{startTime}
+        )
     </insert>
 
     <select id="selectById" resultType="com.xfg.harness.entity.PipelineRun">
@@ -32,6 +38,11 @@
         UPDATE t_pipeline_run
         <set>
             <if test="status != null">status = #{status},</if>
+            <if test="envType != null">env_type = #{envType},</if>
+            <if test="sandboxMode != null">sandbox_mode = #{sandboxMode},</if>
+            <if test="currentStepOrder != null">current_step_order = #{currentStepOrder},</if>
+            <if test="policyDecision != null">policy_decision = #{policyDecision},</if>
+            <if test="policyReport != null">policy_report = #{policyReport},</if>
             <if test="durationMs != null">duration_ms = #{durationMs},</if>
             <if test="errorSummary != null">error_summary = #{errorSummary},</if>
             <if test="aiDiagnosis != null">ai_diagnosis = #{aiDiagnosis},</if>
@@ -41,11 +52,22 @@
         WHERE id = #{id}
     </update>
 
+    <update id="casTransitionStatus">
+        UPDATE t_pipeline_run
+        <set>
+            status = #{targetStatus},
+            <if test="errorSummary != null">error_summary = #{errorSummary},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+        </set>
+        WHERE id = #{id}
+          AND status = #{expectedStatus}
+    </update>
+
     <update id="recoverStaleRuns">
         UPDATE t_pipeline_run
         SET status = 'FAILED',
             error_summary = #{errorSummary},
-            ai_diagnosis = '【系统自愈补偿】检测到服务在构建执行期间发生重启或异常停机，工作线程已终止，请点击重新触发构建。',
+            ai_diagnosis = '【系统自愈补偿】检测到服务在构建执行期间发生重启或异常停机，工作线程已终止（WAITING_APPROVAL 审批挂起单据不受影响），请重新触发构建。',
             end_time = #{endTime}
         WHERE status IN ('PENDING', 'RUNNING')
     </update>

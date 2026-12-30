@@ -6,13 +6,19 @@
 
     <sql id="Base_Column_List">
         id, run_id, step_order, step_name, command,
+        require_approval, sandbox_mode, docker_image, container_cmd,
         status, exit_code, log_content, duration_ms, create_time
     </sql>
 
     <insert id="insert" parameterType="com.xfg.harness.entity.PipelineStep"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO t_pipeline_step (run_id, step_order, step_name, command, status)
-        VALUES (#{runId}, #{stepOrder}, #{stepName}, #{command}, #{status})
+        INSERT INTO t_pipeline_step (
+            run_id, step_order, step_name, command,
+            require_approval, sandbox_mode, docker_image, container_cmd, status
+        ) VALUES (
+            #{runId}, #{stepOrder}, #{stepName}, #{command},
+            #{requireApproval}, #{sandboxMode}, #{dockerImage}, #{containerCmd}, #{status}
+        )
     </insert>
 
     <select id="selectByRunId" resultType="com.xfg.harness.entity.PipelineStep">
@@ -25,6 +31,9 @@
     <update id="updateById" parameterType="com.xfg.harness.entity.PipelineStep">
         UPDATE t_pipeline_step
         <set>
+            <if test="sandboxMode != null">sandbox_mode = #{sandboxMode},</if>
+            <if test="dockerImage != null">docker_image = #{dockerImage},</if>
+            <if test="containerCmd != null">container_cmd = #{containerCmd},</if>
             <if test="status != null">status = #{status},</if>
             <if test="exitCode != null">exit_code = #{exitCode},</if>
             <if test="logContent != null">log_content = #{logContent},</if>
@@ -33,10 +42,21 @@
         WHERE id = #{id}
     </update>
 
-    <update id="recoverStaleSteps">
+    <update id="skipPendingStepsFromOrder">
         UPDATE t_pipeline_step
-        SET status = CASE WHEN status = 'RUNNING' THEN 'FAILED' ELSE 'SKIPPED' END
-        WHERE status IN ('PENDING', 'RUNNING')
+        SET status = 'SKIPPED'
+        WHERE run_id = #{runId}
+          AND step_order &gt;= #{fromStepOrder}
+          AND status IN ('PENDING', 'WAITING_APPROVAL')
+    </update>
+
+    <!-- 仅收敛所属主运行单处于 PENDING / RUNNING 的僵死步骤，保护 WAITING_APPROVAL 挂起流水线中的待执行步骤 -->
+    <update id="recoverStaleSteps">
+        UPDATE t_pipeline_step s
+        INNER JOIN t_pipeline_run r ON r.id = s.run_id
+        SET s.status = CASE WHEN s.status = 'RUNNING' THEN 'FAILED' ELSE 'SKIPPED' END
+        WHERE r.status IN ('PENDING', 'RUNNING')
+          AND s.status IN ('PENDING', 'RUNNING')
     </update>
 
 </mapper>
