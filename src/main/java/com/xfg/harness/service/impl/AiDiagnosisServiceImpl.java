@@ -185,10 +185,14 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
         String locationHint;
         String fixAdvice;
 
-        if (err.contains("金丝雀灰度自动回滚") || err.contains("SLO 报错超标")) {
-            rootCause = "新版本通过了编译与基础单测，但在 Stage 2【5% 金丝雀灰度放量期】被线上真实流量触发高频 HTTP 500 空指针异常，5xx 错误率突破 SLO 红线阈值，平台已在毫秒级自动将灰度权重切零 (5% -> 0%) 完成自愈回滚！";
-            locationHint = "爆炸半径评估：95% 基线稳定版流量全程 0 报错未受波及；故障定位至 `OrderPricingService.calcCanaryPayAmount(OrderPricingService.java:148)` 中 `vipCouponDiscount` 为 `null` 引发 `NullPointerException`。";
-            fixAdvice = "1) 对可空会员折扣对象增加防御判空（如 `BigDecimal discount = Optional.ofNullable(vipCouponDiscount).orElse(BigDecimal.ONE)`）；2) 将“无优惠券普通用户下单”边界用例补充进 JUnit 单测后再重新发起 5% 灰度验证。";
+        if (err.contains("金丝雀灰度自动回滚") || err.contains("真实 HTTP 5xx 报错超标")) {
+            rootCause = "新版本 Jar 构建成功并通过 `/health` 存活检查，但在 Stage 2【真七层 HTTP 反向代理 5% 灰度期】接收真实业务请求时返回 HTTP 500/502 异常突破 SLO 红线；网关已在毫秒级将权重切回 0% 并强杀下线故障金丝雀进程！";
+            locationHint = "爆炸半径与真实采样：95% 基线实例流量全程 HTTP 200 未受影响；异常详情 -> " + extractCompactLine(err);
+            fixAdvice = "1) 核查上方真实上游 HTTP 500 响应体中的异常堆栈（例如 `OrderPricingCalculator.calculatePayableCents` 未对缺失优惠券 `discountRate` 做空安全兜底，或移除 `-Dorder.bug.nullCoupon=true` 缺陷参数）；2) 本地补齐无优惠券边界单测并执行 `mvn test` 通过后，重新触发 5% 灰度发布。";
+        } else if (err.contains("启动后立即异常退出") || err.contains("未通过 HTTP /health 健康检查")) {
+            rootCause = "服务进程在部署拉起阶段崩溃退出或未能在超时时间内监听目标端口通过 `/health` 存活探针。";
+            locationHint = err;
+            fixAdvice = "检查目标端口（如 9081/9082）是否被其他外部程序占用、`artifactPath` 是否为包含 Main-Class 的可执行 Jar，以及 `serviceArgs` JVM 参数是否合法。";
         } else if (err.contains("初始灰度权重") && err.contains("超过 50%")) {
             rootCause = "流水线在 Stage 0 被【灰度分流与 SLO 红线预检门禁 (CanaryConfigPolicyHandler)】拦截，生产环境初始灰度流量配置过大。";
             locationHint = err;
@@ -251,6 +255,12 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
                 header, rootCause, locationHint, projectName,
                 hasGitContext ? "是" : "无未提交 Git 差异",
                 fixAdvice);
+    }
+
+    private String extractCompactLine(String text) {
+        if (text == null) return "";
+        String oneLine = text.replace("\r", "").replace("\n", " | ");
+        return oneLine.length() > 320 ? oneLine.substring(0, 320) + "..." : oneLine;
     }
 
     private String truncate(String text, int maxLen) {

@@ -6,6 +6,8 @@ import com.xfg.harness.common.ApprovalStatus;
 import com.xfg.harness.common.CanaryStatus;
 import com.xfg.harness.common.PipelineStatus;
 import com.xfg.harness.common.SandboxMode;
+import com.xfg.harness.deploy.InstanceStatusSnapshot;
+import com.xfg.harness.deploy.ServiceInstanceManager;
 import com.xfg.harness.dto.StepConfigItem;
 import com.xfg.harness.entity.CanaryRelease;
 import com.xfg.harness.entity.PipelineApproval;
@@ -61,6 +63,7 @@ public class PipelineAsyncExecutor {
     private final GitWorkspaceManager gitWorkspaceManager;
     private final ReleasePolicyChainEngine policyChainEngine;
     private final SandboxExecutionRouter sandboxExecutionRouter;
+    private final ServiceInstanceManager serviceInstanceManager;
     private final CanaryReleaseService canaryReleaseService;
     private final SseLogBroadcaster sseLogBroadcaster;
     private final PipelineHistoryLogFormatter historyLogFormatter;
@@ -73,6 +76,7 @@ public class PipelineAsyncExecutor {
                                  GitWorkspaceManager gitWorkspaceManager,
                                  ReleasePolicyChainEngine policyChainEngine,
                                  SandboxExecutionRouter sandboxExecutionRouter,
+                                 ServiceInstanceManager serviceInstanceManager,
                                  CanaryReleaseService canaryReleaseService,
                                  SseLogBroadcaster sseLogBroadcaster,
                                  PipelineHistoryLogFormatter historyLogFormatter,
@@ -84,6 +88,7 @@ public class PipelineAsyncExecutor {
         this.gitWorkspaceManager = gitWorkspaceManager;
         this.policyChainEngine = policyChainEngine;
         this.sandboxExecutionRouter = sandboxExecutionRouter;
+        this.serviceInstanceManager = serviceInstanceManager;
         this.canaryReleaseService = canaryReleaseService;
         this.sseLogBroadcaster = sseLogBroadcaster;
         this.historyLogFormatter = historyLogFormatter;
@@ -314,22 +319,55 @@ public class PipelineAsyncExecutor {
             }
         }
 
-        // Week 3 核心：全部构建步骤通过后，若项目开启了金丝雀灰度策略，进入 Stage 2 5% 灰度分流与自动回滚守护！
-        if (Boolean.TRUE.equals(project.getCanaryEnabled())) {
+        // Stage 2: 真实服务实例部署与七层 HTTP 反代金丝雀灰度发布
+        boolean deployEnabled = Boolean.TRUE.equals(project.getDeployEnabled());
+        boolean canaryEnabled = Boolean.TRUE.equals(project.getCanaryEnabled());
+
+        if (deployEnabled && !canaryEnabled) {
+            sseLogBroadcaster.broadcast(runId, "");
+            sseLogBroadcaster.broadcast(runId, "--- [Stage 2] 执行真实服务进程直接滚动部署 ---");
+            serviceInstanceManager.deployDirectToBaseline(
+                    runId, project, line -> sseLogBroadcaster.broadcast(runId, line));
+        } else if (canaryEnabled) {
+            InstanceStatusSnapshot baselineSnap;
+            InstanceStatusSnapshot canarySnap;
+
+            if (deployEnabled) {
+                sseLogBroadcaster.broadcast(runId, "");
+                sseLogBroadcaster.broadcast(runId, "--- [Stage 2-A] 双端口真实服务进程部署与 HTTP /health 存活校验 ---");
+                baselineSnap = serviceInstanceManager.ensureBaselineRunning(
+                        project, line -> sseLogBroadcaster.broadcast(runId, line));
+                canarySnap = serviceInstanceManager.deployCanaryInstance(
+                        runId, project, line -> sseLogBroadcaster.broadcast(runId, line));
+            } else {
+                baselineSnap = serviceInstanceManager.probeInstance(project, CanaryStatus.TARGET_STABLE);
+                canarySnap = serviceInstanceManager.probeInstance(project, CanaryStatus.TARGET_CANARY);
+                if (!baselineSnap.isAlive() || !canarySnap.isAlive()) {
+                    throw new IllegalStateException(String.format(
+                            "外部上游实例未就绪：Stable(%s)=%s, Canary(%s)=%s（请先启动上游服务或开启平台自动进程部署 deployEnabled=true）",
+                            baselineSnap.getBaseUrl(), baselineSnap.getDetail(),
+                            canarySnap.getBaseUrl(), canarySnap.getDetail()));
+                }
+            }
+
             PipelineRun canaryStageUpdate = new PipelineRun();
             canaryStageUpdate.setId(runId);
             canaryStageUpdate.setStatus(PipelineStatus.CANARY_RUNNING);
             pipelineRunMapper.updateById(canaryStageUpdate);
 
             CanaryRelease canaryOutcome = canaryReleaseService.runPipelineCanaryStage(
-                    runId, project, line -> sseLogBroadcaster.broadcast(runId, line));
+                    runId, project, baselineSnap, canarySnap,
+                    line -> sseLogBroadcaster.broadcast(runId, line));
 
             if (canaryOutcome != null && CanaryStatus.ROLLED_BACK.equals(canaryOutcome.getStatus())) {
                 String rollbackSummary = String.format(
-                        "金丝雀灰度自动回滚 [%s -> %s]：%s\n"
-                                + "流量统计：总请求=%d | 基线Stable=%d (错误=%d) | 金丝雀Canary=%d (5xx错误=%d, 错误率=%.2f%%, 阈值=%.2f%%)\n"
-                                + "异常堆栈采样：%s",
-                        canaryOutcome.getCanaryVersion(), canaryOutcome.getStableVersion(),
+                        "金丝雀灰度自动回滚 [%s (%s, PID=%s) -> %s (%s, PID=%s)]：%s\n"
+                                + "真实 HTTP 反代统计：总转发=%d | 基线Stable=%d (5xx=%d) | 金丝雀Canary=%d (5xx=%d, 错误率=%.2f%%, 红线=%.2f%%)\n"
+                                + "真实上游 5xx 响应采样：%s",
+                        canaryOutcome.getCanaryVersion(), canaryOutcome.getCanaryUrl(),
+                        canaryOutcome.getCanaryPid() != null ? canaryOutcome.getCanaryPid() : "ext",
+                        canaryOutcome.getStableVersion(), canaryOutcome.getStableUrl(),
+                        canaryOutcome.getStablePid() != null ? canaryOutcome.getStablePid() : "ext",
                         canaryOutcome.getRollbackReason(),
                         canaryOutcome.getTotalRequests(), canaryOutcome.getStableRequests(), canaryOutcome.getStableErrors(),
                         canaryOutcome.getCanaryRequests(), canaryOutcome.getCanaryErrors(),
@@ -340,7 +378,7 @@ public class PipelineAsyncExecutor {
                 runAndSaveAiDiagnosis(runId, project, null, rollbackSummary, workDir);
 
                 sseLogBroadcaster.broadcast(runId,
-                        String.format("=== [MiniHarness] 流水线 #%d 已完成故障自动回滚止血: ROLLED_BACK ===", runId));
+                        String.format("=== [MiniHarness] 流水线 #%d 已完成网关切零与故障金丝雀进程终止: ROLLED_BACK ===", runId));
                 return PipelineStatus.ROLLED_BACK;
             }
         }

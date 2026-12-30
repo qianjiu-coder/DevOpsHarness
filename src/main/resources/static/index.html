@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MiniHarness · AI 辅助软件交付、策略门禁与 5% 金丝雀自动回滚平台</title>
+    <title>MiniHarness · 持续集成、容器沙箱与七层灰度发布平台</title>
     <style>
         :root {
             --bg-body: #0b0f19;
-            --bg-panel: #131a2a;
-            --bg-card: #1a2337;
-            --bg-card-hover: #212d47;
+            --bg-panel: #121929;
+            --bg-card: #192236;
+            --bg-card-hover: #202c46;
             --bg-terminal: #070a12;
-            --border: #283552;
+            --border: #273450;
             --text-main: #e2e8f0;
             --text-muted: #8b9bb4;
             --accent: #3b82f6;
@@ -19,7 +19,6 @@
             --success: #10b981;
             --danger: #ef4444;
             --warning: #f59e0b;
-            --purple: #8b5cf6;
             --cyan: #06b6d4;
         }
 
@@ -34,100 +33,75 @@
             overflow: hidden;
         }
 
+        /* 顶部企业级导航栏 */
         header {
-            min-height: 58px;
+            height: 54px;
             background: var(--bg-panel);
             border-bottom: 1px solid var(--border);
-            padding: 8px 18px;
+            padding: 0 20px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 10px;
-            flex-wrap: wrap;
+            gap: 12px;
             flex-shrink: 0;
         }
         .brand {
             display: flex;
             align-items: center;
-            gap: 9px;
-            font-size: 16px;
+            gap: 10px;
+            font-size: 15.5px;
             font-weight: 700;
             letter-spacing: 0.3px;
-            flex-wrap: wrap;
         }
-        .brand-badge {
-            font-size: 11px;
-            padding: 2px 9px;
-            border-radius: 999px;
-            background: rgba(16, 185, 129, 0.16);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.38);
-            font-weight: 600;
+        .brand-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 400;
+            padding-left: 10px;
+            border-left: 1px solid var(--border);
         }
-        .docker-probe-pill {
+        .infra-pill {
             font-size: 11px;
             padding: 2px 9px;
             border-radius: 999px;
             cursor: pointer;
-            border: 1px solid rgba(6, 182, 212, 0.4);
-            background: rgba(6, 182, 212, 0.13);
-            color: #67e8f9;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            background: rgba(148, 163, 184, 0.1);
+            color: #cbd5e1;
             font-weight: 500;
         }
-        .docker-probe-pill.online {
+        .infra-pill.online {
             border-color: rgba(16, 185, 129, 0.45);
-            background: rgba(16, 185, 129, 0.15);
+            background: rgba(16, 185, 129, 0.14);
             color: #34d399;
         }
         .header-actions {
             display: flex;
-            gap: 7px;
-            flex-wrap: wrap;
+            gap: 8px;
             align-items: center;
+            position: relative;
         }
 
         button {
             cursor: pointer;
             border: none;
-            border-radius: 7px;
-            padding: 6px 11px;
-            font-size: 12px;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12.5px;
             font-weight: 600;
-            transition: all 0.16s ease;
+            transition: all 0.15s ease;
             display: inline-flex;
             align-items: center;
             gap: 5px;
             color: #fff;
         }
-        button:disabled { opacity: 0.55; cursor: not-allowed; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
         .btn-primary { background: var(--accent); }
         .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
         .btn-success { background: var(--success); }
         .btn-success:hover:not(:disabled) { background: #059669; }
         .btn-danger { background: var(--danger); }
         .btn-danger:hover:not(:disabled) { background: #dc2626; }
-        .btn-drill-rollback {
-            background: linear-gradient(135deg, #e11d48, #ea580c);
-            box-shadow: 0 0 13px rgba(225, 29, 72, 0.32);
-        }
-        .btn-drill-canary-ok {
-            background: linear-gradient(135deg, #059669, #0284c7);
-            box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
-        }
-        .btn-drill-approval {
-            background: linear-gradient(135deg, #0891b2, #2563eb);
-        }
-        .btn-drill-policy {
-            background: linear-gradient(135deg, #7c3aed, #dc2626);
-        }
-        .btn-drill {
-            background: linear-gradient(135deg, #d97706, #ef4444);
-        }
-        .btn-drill:hover:not(:disabled),
-        .btn-drill-policy:hover:not(:disabled),
-        .btn-drill-approval:hover:not(:disabled),
-        .btn-drill-rollback:hover:not(:disabled),
-        .btn-drill-canary-ok:hover:not(:disabled) { filter: brightness(1.09); }
         .btn-ghost {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -135,6 +109,33 @@
         }
         .btn-ghost:hover:not(:disabled) { background: var(--bg-card-hover); }
 
+        /* 模板下拉菜单 */
+        .dropdown-wrap { position: relative; }
+        .dropdown-menu {
+            position: absolute;
+            right: 0;
+            top: 36px;
+            width: 310px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+            padding: 6px;
+            display: none;
+            z-index: 40;
+        }
+        .dropdown-menu.open { display: block; }
+        .dropdown-item {
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.12s;
+        }
+        .dropdown-item:hover { background: var(--bg-card-hover); }
+        .dropdown-item-title { font-size: 12.5px; font-weight: 600; color: var(--text-main); }
+        .dropdown-item-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+
+        /* 主工作区 */
         .workspace {
             flex: 1;
             display: grid;
@@ -155,13 +156,13 @@
             font-weight: 600;
             text-transform: uppercase;
             color: var(--text-muted);
-            letter-spacing: 0.6px;
+            letter-spacing: 0.5px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
         .project-list {
-            padding: 0 12px 10px;
+            padding: 0 11px 10px;
             overflow-y: auto;
             max-height: 46%;
             border-bottom: 1px solid var(--border);
@@ -170,7 +171,7 @@
             background: var(--bg-card);
             border: 1px solid transparent;
             border-radius: 8px;
-            padding: 10px 12px;
+            padding: 10px 11px;
             margin-bottom: 8px;
             cursor: pointer;
             transition: all 0.15s;
@@ -178,65 +179,80 @@
         .project-card:hover { background: var(--bg-card-hover); }
         .project-card.active {
             border-color: var(--accent);
-            background: rgba(59, 130, 246, 0.1);
+            background: rgba(59, 130, 246, 0.09);
         }
         .project-card-top {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
         .project-name { font-size: 13.5px; font-weight: 600; word-break: break-all; }
+        .project-card-actions {
+            display: flex;
+            gap: 4px;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .btn-icon {
+            padding: 3px 7px;
+            font-size: 11.5px;
+            border-radius: 5px;
+            background: rgba(148, 163, 184, 0.12);
+            color: var(--text-muted);
+            border: 1px solid transparent;
+        }
+        .btn-icon:hover { color: #fff; background: rgba(148, 163, 184, 0.25); }
+        .btn-mini-run {
+            padding: 3px 9px;
+            font-size: 11.5px;
+            border-radius: 5px;
+            background: rgba(16, 185, 129, 0.17);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+        .btn-mini-run:hover { background: var(--success); color: #fff; }
+
         .project-tags {
             display: flex;
             gap: 5px;
-            margin-top: 5px;
+            margin-top: 6px;
             flex-wrap: wrap;
         }
         .mini-tag {
             font-size: 10.5px;
             padding: 1px 6px;
             border-radius: 4px;
-            background: rgba(148, 163, 184, 0.14);
+            background: rgba(148, 163, 184, 0.13);
             color: #cbd5e1;
-            border: 1px solid rgba(148, 163, 184, 0.25);
+            border: 1px solid rgba(148, 163, 184, 0.24);
         }
-        .mini-tag.env-PROD { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
-        .mini-tag.env-STAGING { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
-        .mini-tag.env-DEV { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
-        .mini-tag.docker { background: rgba(6, 182, 212, 0.15); color: #67e8f9; border-color: rgba(6, 182, 212, 0.35); }
-        .mini-tag.canary { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.38); }
+        .mini-tag.env-PROD { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+        .mini-tag.env-STAGING { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+        .mini-tag.env-DEV { background: rgba(59, 130, 246, 0.15); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+        .mini-tag.docker { background: rgba(6, 182, 212, 0.14); color: #67e8f9; border-color: rgba(6, 182, 212, 0.32); }
+        .mini-tag.canary { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.34); }
 
         .project-dir {
             font-size: 11px;
             color: var(--text-muted);
-            margin-top: 4px;
+            margin-top: 5px;
             font-family: Consolas, monospace;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
-        .btn-mini-run {
-            padding: 4px 10px;
-            font-size: 12px;
-            border-radius: 6px;
-            background: rgba(16, 185, 129, 0.18);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.35);
-            flex-shrink: 0;
-        }
-        .btn-mini-run:hover { background: var(--success); color: #fff; }
 
         .run-list {
             flex: 1;
-            padding: 0 12px 12px;
+            padding: 0 11px 12px;
             overflow-y: auto;
         }
         .run-item {
             background: var(--bg-card);
             border: 1px solid transparent;
             border-radius: 8px;
-            padding: 9px 11px;
+            padding: 8px 11px;
             margin-bottom: 7px;
             cursor: pointer;
             display: flex;
@@ -246,7 +262,7 @@
         }
         .run-item:hover { background: var(--bg-card-hover); }
         .run-item.active { border-color: var(--accent); background: rgba(59, 130, 246, 0.12); }
-        .run-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; }
+        .run-meta { font-size: 11px; color: var(--text-muted); margin-top: 3px; font-family: Consolas, monospace; }
 
         .badge {
             font-size: 10.5px;
@@ -259,7 +275,7 @@
             gap: 4px;
             white-space: nowrap;
         }
-        .badge-SUCCESS, .badge-PASS, .badge-APPROVED, .badge-PROMOTED {
+        .badge-SUCCESS, .badge-PASS, .badge-APPROVED, .badge-PROMOTED, .badge-UP {
             background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.38);
         }
         .badge-FAILED, .badge-BLOCKED, .badge-BLOCK {
@@ -283,8 +299,8 @@
             background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.45);
             animation: pulse 1.4s infinite;
         }
-        .badge-PENDING {
-            background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3);
+        .badge-PENDING, .badge-DOWN {
+            background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.28);
         }
         .badge-SKIPPED {
             background: rgba(100, 116, 139, 0.14); color: #64748b; border: 1px dashed #475569;
@@ -295,12 +311,65 @@
             50% { opacity: 0.56; }
         }
 
+        /* 右侧主舞台 */
         .main-stage {
             display: flex;
             flex-direction: column;
-            padding: 13px 18px;
+            padding: 12px 18px;
             gap: 10px;
             overflow-y: auto;
+        }
+
+        /* 双版本真实进程拓扑与七层反代状态栏 */
+        .topology-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 14px;
+            display: none;
+            flex-shrink: 0;
+        }
+        .topology-card.visible { display: block; }
+        .topology-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .topology-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .topology-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 10px;
+            align-items: center;
+        }
+        .instance-box {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 11px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .instance-box.alive { border-color: rgba(16, 185, 129, 0.42); }
+        .instance-meta { font-size: 11px; color: var(--text-muted); font-family: Consolas, monospace; margin-top: 3px; }
+        .proxy-bridge {
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-muted);
+            padding: 0 6px;
+            font-family: Consolas, monospace;
         }
 
         .run-header-card {
@@ -318,14 +387,24 @@
             margin-bottom: 8px;
             flex-wrap: wrap;
         }
-        .run-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .run-stats { font-size: 12px; color: var(--text-muted); }
+        .run-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .git-chip {
+            font-size: 11px;
+            font-weight: 500;
+            font-family: Consolas, monospace;
+            padding: 2px 8px;
+            border-radius: 5px;
+            background: rgba(139, 92, 246, 0.14);
+            border: 1px solid rgba(139, 92, 246, 0.35);
+            color: #c4b5fd;
+        }
+        .run-stats { font-size: 11.5px; color: var(--text-muted); }
 
         .policy-bar-wrap {
             margin-bottom: 8px;
             padding: 7px 10px;
             background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(56, 189, 248, 0.2);
+            border: 1px solid rgba(56, 189, 248, 0.18);
             border-radius: 8px;
             display: none;
         }
@@ -383,26 +462,26 @@
         .step-pill.RUNNING { border-color: var(--accent); }
         .step-pill.WAITING_APPROVAL { border-color: var(--warning); background: rgba(245, 158, 11, 0.08); }
         .step-pill-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; gap: 8px; }
-        .step-pill-cmd { font-family: Consolas, monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 215px; }
+        .step-pill-cmd { font-family: Consolas, monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
         .step-arrow { color: var(--text-muted); font-size: 13px; flex-shrink: 0; }
 
-        /* Week 3 核心新增：金丝雀 5% 灰度分流与自动回滚实时监控大盘 */
+        /* 七层 HTTP 反向代理灰度大盘 */
         .canary-card {
-            background: linear-gradient(180deg, rgba(6, 182, 212, 0.11), rgba(19, 26, 42, 0.96));
-            border: 1px solid rgba(6, 182, 212, 0.45);
+            background: linear-gradient(180deg, rgba(6, 182, 212, 0.09), rgba(18, 25, 41, 0.96));
+            border: 1px solid rgba(6, 182, 212, 0.42);
             border-radius: 10px;
-            padding: 12px 15px;
+            padding: 11px 14px;
             display: none;
             flex-shrink: 0;
         }
         .canary-card.visible { display: block; }
         .canary-card.rolled-back {
-            background: linear-gradient(180deg, rgba(249, 115, 22, 0.14), rgba(19, 26, 42, 0.97));
-            border-color: rgba(249, 115, 22, 0.58);
+            background: linear-gradient(180deg, rgba(249, 115, 22, 0.13), rgba(18, 25, 41, 0.97));
+            border-color: rgba(249, 115, 22, 0.55);
         }
         .canary-card.promoted {
-            background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), rgba(19, 26, 42, 0.96));
-            border-color: rgba(16, 185, 129, 0.48);
+            background: linear-gradient(180deg, rgba(16, 185, 129, 0.11), rgba(18, 25, 41, 0.96));
+            border-color: rgba(16, 185, 129, 0.45);
         }
         .canary-top {
             display: flex;
@@ -413,7 +492,7 @@
             margin-bottom: 8px;
         }
         .canary-title {
-            font-size: 13.5px;
+            font-size: 13px;
             font-weight: 700;
             color: #67e8f9;
             display: flex;
@@ -424,32 +503,25 @@
         .canary-card.rolled-back .canary-title { color: #fdba74; }
         .canary-card.promoted .canary-title { color: #6ee7b7; }
 
-        .traffic-bar-container {
-            margin-bottom: 9px;
-        }
+        .traffic-bar-container { margin-bottom: 8px; }
         .traffic-bar-labels {
             display: flex;
             justify-content: space-between;
-            font-size: 11.5px;
+            font-size: 11px;
             margin-bottom: 4px;
             font-weight: 600;
+            font-family: Consolas, monospace;
         }
         .traffic-split-track {
-            height: 12px;
+            height: 11px;
             border-radius: 999px;
             overflow: hidden;
             display: flex;
             background: #0f172a;
             border: 1px solid var(--border);
         }
-        .traffic-seg-stable {
-            background: linear-gradient(90deg, #2563eb, #10b981);
-            transition: width 0.35s ease;
-        }
-        .traffic-seg-canary {
-            background: linear-gradient(90deg, #f59e0b, #ec4899);
-            transition: width 0.35s ease;
-        }
+        .traffic-seg-stable { background: linear-gradient(90deg, #2563eb, #10b981); transition: width 0.35s ease; }
+        .traffic-seg-canary { background: linear-gradient(90deg, #f59e0b, #ec4899); transition: width 0.35s ease; }
 
         .canary-metrics-grid {
             display: grid;
@@ -461,34 +533,33 @@
             background: rgba(11, 15, 25, 0.65);
             border: 1px solid var(--border);
             border-radius: 7px;
-            padding: 7px 10px;
+            padding: 6px 9px;
         }
-        .metric-label { font-size: 11px; color: var(--text-muted); }
-        .metric-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; }
-        .metric-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+        .metric-label { font-size: 10.5px; color: var(--text-muted); }
+        .metric-val { font-size: 14px; font-weight: 700; margin-top: 2px; }
+        .metric-sub { font-size: 10px; color: var(--text-muted); margin-top: 1px; font-family: Consolas, monospace; }
         .metric-val.breach { color: #f87171; }
         .metric-val.safe { color: #34d399; }
 
         .canary-rollback-banner {
-            font-size: 12px;
+            font-size: 11.5px;
             padding: 7px 10px;
             border-radius: 7px;
-            background: rgba(239, 68, 68, 0.12);
-            border: 1px solid rgba(239, 68, 68, 0.38);
+            background: rgba(239, 68, 68, 0.11);
+            border: 1px solid rgba(239, 68, 68, 0.36);
             color: #fecaca;
             margin-bottom: 8px;
             line-height: 1.5;
             display: none;
+            word-break: break-all;
         }
         .canary-rollback-banner.visible { display: block; }
 
         .canary-toolbar {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-            padding-top: 6px;
+            flex-direction: column;
+            gap: 6px;
+            padding-top: 7px;
             border-top: 1px dashed rgba(148, 163, 184, 0.2);
         }
         .gateway-tester {
@@ -498,62 +569,37 @@
             flex-wrap: wrap;
             font-size: 11.5px;
         }
-        .gateway-tester input[type="text"] {
-            width: 115px;
-            padding: 4px 8px;
-            font-size: 11.5px;
+        .gateway-resp-box {
+            font-size: 11px;
+            font-family: Consolas, monospace;
+            color: #93c5fd;
+            background: rgba(7, 10, 18, 0.78);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 5px 9px;
+            display: none;
+            word-break: break-all;
         }
+        .gateway-resp-box.visible { display: block; }
 
-        /* 人工审批挂起工作台卡片 */
+        /* 人工审批工作台 */
         .approval-card {
-            background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(19, 26, 42, 0.96));
-            border: 1px solid rgba(245, 158, 11, 0.52);
+            background: linear-gradient(180deg, rgba(245, 158, 11, 0.13), rgba(18, 25, 41, 0.96));
+            border: 1px solid rgba(245, 158, 11, 0.5);
             border-radius: 10px;
-            padding: 11px 15px;
+            padding: 11px 14px;
             display: none;
             flex-shrink: 0;
         }
         .approval-card.visible { display: block; }
-        .approval-card.decided {
-            background: rgba(19, 26, 42, 0.92);
-            border-color: var(--border);
-        }
-        .approval-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 7px;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .approval-title {
-            font-size: 13px;
-            font-weight: 700;
-            color: #fbbf24;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .approval-reason {
-            font-size: 12px;
-            color: #fde68a;
-            margin-bottom: 8px;
-            line-height: 1.5;
-        }
-        .approval-form {
-            display: grid;
-            grid-template-columns: 160px 1fr auto auto;
-            gap: 8px;
-            align-items: center;
-        }
-        .approval-history-list {
-            font-size: 12px;
-            color: var(--text-muted);
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
+        .approval-card.decided { background: rgba(18, 25, 41, 0.92); border-color: var(--border); }
+        .approval-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap; }
+        .approval-title { font-size: 13px; font-weight: 700; color: #fbbf24; display: flex; align-items: center; gap: 8px; }
+        .approval-reason { font-size: 12px; color: #fde68a; margin-bottom: 8px; line-height: 1.5; }
+        .approval-form { display: grid; grid-template-columns: 155px 1fr auto auto; gap: 8px; align-items: center; }
+        .approval-history-list { font-size: 11.5px; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px; }
 
+        /* 实时控制台终端 */
         .terminal-box {
             flex: 1;
             background: var(--bg-terminal);
@@ -565,19 +611,19 @@
             min-height: 185px;
         }
         .terminal-bar {
-            height: 33px;
+            height: 32px;
             background: #101624;
             border-bottom: 1px solid var(--border);
             padding: 0 14px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: 12px;
+            font-size: 11.5px;
             color: var(--text-muted);
             flex-shrink: 0;
         }
         .mac-dots { display: flex; gap: 6px; align-items: center; }
-        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
         .dot-r { background: #ef4444; }
         .dot-y { background: #f59e0b; }
         .dot-g { background: #10b981; }
@@ -587,8 +633,8 @@
             padding: 10px 14px;
             overflow-y: auto;
             font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
-            font-size: 12.3px;
-            line-height: 1.58;
+            font-size: 12.2px;
+            line-height: 1.56;
             white-space: pre-wrap;
             word-break: break-all;
         }
@@ -596,44 +642,27 @@
         .log-banner { color: #a78bfa; font-weight: 700; }
         .log-step-start { color: #38bdf8; font-weight: 600; margin-top: 4px; }
         .log-step-ok { color: #34d399; font-weight: 600; }
-        .log-docker { color: #22d3ee; }
-        .log-canary { color: #67e8f9; }
+        .log-docker, .log-canary { color: #22d3ee; }
         .log-pause { color: #fbbf24; font-weight: 600; }
         .log-err { color: #f87171; }
         .log-ai { color: #fbbf24; }
 
         .ai-card {
-            background: linear-gradient(180deg, rgba(139, 92, 246, 0.12), rgba(19, 26, 42, 0.96));
-            border: 1px solid rgba(139, 92, 246, 0.45);
+            background: linear-gradient(180deg, rgba(139, 92, 246, 0.11), rgba(18, 25, 41, 0.96));
+            border: 1px solid rgba(139, 92, 246, 0.42);
             border-radius: 10px;
-            padding: 11px 15px;
-            max-height: 175px;
+            padding: 10px 14px;
+            max-height: 170px;
             overflow-y: auto;
             display: none;
             flex-shrink: 0;
         }
         .ai-card.visible { display: block; }
-        .ai-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 6px;
-        }
-        .ai-card-title {
-            font-size: 13px;
-            font-weight: 700;
-            color: #c4b5fd;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .ai-card-content {
-            font-size: 12.5px;
-            line-height: 1.62;
-            color: #f1f5f9;
-            white-space: pre-wrap;
-        }
+        .ai-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .ai-card-title { font-size: 12.5px; font-weight: 700; color: #c4b5fd; }
+        .ai-card-content { font-size: 12px; line-height: 1.6; color: #f1f5f9; white-space: pre-wrap; }
 
+        /* 弹窗通用 */
         .modal-mask {
             position: fixed;
             inset: 0;
@@ -648,32 +677,48 @@
             background: var(--bg-panel);
             border: 1px solid var(--border);
             border-radius: 12px;
-            width: 680px;
+            width: 720px;
             max-width: 95vw;
             max-height: 92vh;
             overflow-y: auto;
             padding: 20px;
         }
-        .modal h3 { margin-bottom: 13px; font-size: 16px; }
-        .form-group { margin-bottom: 10px; }
+        .modal h3 { margin-bottom: 13px; font-size: 15.5px; }
+        .form-section {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: rgba(11, 15, 25, 0.45);
+            margin-bottom: 10px;
+        }
+        .form-section-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #93c5fd;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .form-group { margin-bottom: 9px; }
         .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
         .form-row-4 { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; }
-        .form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+        label { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; }
         input, textarea, select {
             width: 100%;
             background: var(--bg-terminal);
             border: 1px solid var(--border);
-            border-radius: 7px;
-            padding: 7px 10px;
+            border-radius: 6px;
+            padding: 6px 9px;
             color: var(--text-main);
-            font-size: 12.5px;
+            font-size: 12px;
         }
         .step-row {
             display: grid;
-            grid-template-columns: 145px 1fr auto auto;
+            grid-template-columns: 150px 1fr auto auto;
             gap: 7px;
-            margin-bottom: 7px;
+            margin-bottom: 6px;
             align-items: center;
         }
         .chk-inline {
@@ -684,59 +729,68 @@
             color: #cbd5e1;
             white-space: nowrap;
             cursor: pointer;
+            margin-bottom: 0;
         }
         .chk-inline input { width: auto; }
-        .canary-cfg-panel {
-            padding: 10px 12px;
-            border-radius: 8px;
-            border: 1px solid rgba(16, 185, 129, 0.35);
-            background: rgba(16, 185, 129, 0.06);
-            margin-bottom: 10px;
+        .code-block {
+            background: var(--bg-terminal);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 9px 11px;
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            color: #93c5fd;
+            white-space: pre-wrap;
+            word-break: break-all;
+            margin-top: 4px;
         }
-        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
     </style>
 </head>
 <body>
 
 <header>
     <div class="brand">
-        <span>🚀 MiniHarness</span>
-        <span class="brand-badge">Week 3 全闭环 · 策略门禁 + 审批沙箱 + 5%灰度自动回滚</span>
-        <span class="docker-probe-pill" id="dockerStatusPill" onclick="loadDockerProbe(true)" title="点击重新探测本机 Docker Engine">
+        <span>MiniHarness</span>
+        <span class="brand-sub">持续集成 · 容器沙箱 · 七层 HTTP 反代灰度发布平台</span>
+        <span class="infra-pill" id="dockerStatusPill" onclick="loadDockerProbe(true)" title="点击重新探测本机 Docker Engine">
             🐳 Docker 探测中...
         </span>
     </div>
     <div class="header-actions">
-        <button class="btn-drill-rollback" id="btnCanaryRollbackDrill" onclick="runCanaryAutoRollbackDrill()">
-            🚨 演练1【5%灰度报错超标自动回滚】
-        </button>
-        <button class="btn-drill-canary-ok" id="btnCanaryPromoteDrill" onclick="runCanaryHealthyPromoteDrill()">
-            🐤 演练2【5%灰度健康全量转正】
-        </button>
-        <button class="btn-drill-approval" id="btnApprovalDrill" onclick="runApprovalAndDockerDrill()">
-            ⏸️ 演练3【PROD审批 + Docker隔离】
-        </button>
-        <button class="btn-drill-policy" id="btnPolicyDrill" onclick="runPolicyBlockDrill()">
-            🛡️ 演练4【高危门禁拦截】
-        </button>
-        <button class="btn-drill" id="btnFaultDrill" onclick="runDivZeroFaultDrill()">
-            🧪 演练5【除零Bug排障】
-        </button>
-        <button class="btn-ghost" onclick="openCreateModal()">+ 新建项目</button>
+        <button class="btn-ghost" onclick="openWebhookModal()">🔗 Git Webhook 接入</button>
+        <div class="dropdown-wrap">
+            <button class="btn-ghost" onclick="togglePresetMenu(event)">📋 导入工程配置预设 ▾</button>
+            <div class="dropdown-menu" id="presetMenu">
+                <div class="dropdown-item" onclick="applyProjectPreset('HEALTHY_CANARY')">
+                    <div class="dropdown-item-title">订单计费微服务 · 标准双端口 5% 灰度升级</div>
+                    <div class="dropdown-item-desc">真实打包 demo-order-service.jar，拉起 :9081/:9082 双进程并通过七层反代完成零停机滚动升级</div>
+                </div>
+                <div class="dropdown-item" onclick="applyProjectPreset('FAULTY_CANARY')">
+                    <div class="dropdown-item-title">订单计费微服务 · 带空指针缺陷版本灰度拦截</div>
+                    <div class="dropdown-item-desc">金丝雀进程 (:9082) 携带 -Dorder.bug.nullCoupon=true 启动，触发真实 HTTP 500 后自动切零并强杀故障进程</div>
+                </div>
+                <div class="dropdown-item" onclick="applyProjectPreset('PROD_APPROVAL')">
+                    <div class="dropdown-item-title">生产环境受控发版 · PROD 审批门禁 + 容器沙箱</div>
+                    <div class="dropdown-item-desc">触发责任链门禁无阻塞挂起 (WAITING_APPROVAL)，人工批准后断点续跑</div>
+                </div>
+            </div>
+        </div>
+        <button class="btn-primary" onclick="openProjectModal(null)">+ 新建交付项目</button>
     </div>
 </header>
 
 <div class="workspace">
-    <!-- 左侧栏 -->
+    <!-- 左侧项目与运行历史栏 -->
     <aside class="sidebar">
         <div class="section-title">
-            <span>交付项目列表</span>
+            <span>交付项目</span>
             <span id="projectCount">0</span>
         </div>
         <div class="project-list" id="projectList"></div>
 
         <div class="section-title">
-            <span>构建与灰度发布历史</span>
+            <span>流水线与发布记录</span>
             <span id="currentProjLabel">未选择</span>
         </div>
         <div class="run-list" id="runList"></div>
@@ -744,57 +798,93 @@
 
     <!-- 右侧主控制台 -->
     <main class="main-stage">
+        <!-- 双版本真实进程拓扑与七层反代网关入口面板 -->
+        <div class="topology-card" id="topologyCard">
+            <div class="topology-header">
+                <div class="topology-title">
+                    <span>🖧 服务双版本进程实时拓扑与七层反代网关</span>
+                    <span id="proxyEntryLabel" style="font-size:11px;font-weight:400;color:#67e8f9;font-family:Consolas,monospace;"></span>
+                </div>
+                <div style="display:flex;gap:6px;">
+                    <button class="btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="manualStartStable()">▶ 启动基线进程</button>
+                    <button class="btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="manualStopAllInstances()">⏹ 停止受管进程</button>
+                    <button class="btn-ghost" style="padding:3px 9px;font-size:11px;" onclick="refreshInstanceTopology()">↻ 刷新探针</button>
+                </div>
+            </div>
+            <div class="topology-grid">
+                <div class="instance-box" id="boxStableInst">
+                    <div>
+                        <div style="font-size:12px;font-weight:700;">STABLE 线上基线实例</div>
+                        <div class="instance-meta" id="metaStableInst">未探测</div>
+                    </div>
+                    <span class="badge badge-DOWN" id="badgeStableInst">DOWN</span>
+                </div>
+                <div class="proxy-bridge">
+                    <div>L7 HTTP Proxy</div>
+                    <div style="color:#38bdf8;margin:2px 0;">⇄ CRC32 100桶 ⇄</div>
+                    <div id="lblBridgeSplit">100% / 0%</div>
+                </div>
+                <div class="instance-box" id="boxCanaryInst">
+                    <div>
+                        <div style="font-size:12px;font-weight:700;">CANARY 金丝雀候选实例</div>
+                        <div class="instance-meta" id="metaCanaryInst">未激活</div>
+                    </div>
+                    <span class="badge badge-DOWN" id="badgeCanaryInst">IDLE</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 当前运行概览、责任链门禁与构建步骤条 -->
         <div class="run-header-card">
             <div class="run-header-top">
                 <div class="run-title">
-                    <span id="stageRunTitle">请选择左侧项目点击「构建」，或体验顶部一键演练</span>
+                    <span id="stageRunTitle">请选择左侧项目并点击「发布」启动交付流水线</span>
                     <span id="stageStatusBadge"></span>
+                    <span id="stageGitBadge"></span>
                 </div>
                 <div class="run-stats" id="stageRunStats"></div>
             </div>
 
-            <!-- Stage 0: 责任链策略门禁审计轨 -->
             <div class="policy-bar-wrap" id="policyBarWrap">
                 <div class="policy-bar-label">
-                    <span>🛡️ Stage 0 · 责任链发布策略门禁审计链 (含灰度配额与SLO红线预检)</span>
+                    <span>🛡️ Stage 0 · 责任链发布策略门禁审计</span>
                     <span id="policyFinalLabel"></span>
                 </div>
                 <div class="policy-chain-row" id="policyChainRow"></div>
             </div>
 
-            <!-- Stage 1: 构建与沙箱步骤进度条 -->
             <div class="steps-bar" id="stepsBar">
-                <div style="font-size:12.5px;color:var(--text-muted);">等待触发构建步骤...</div>
+                <div style="font-size:12px;color:var(--text-muted);">暂无运行中步骤</div>
             </div>
         </div>
 
-        <!-- Week 2: 人工审批挂起工作台卡片 -->
+        <!-- 人工审批工作台 -->
         <div class="approval-card" id="approvalCard">
             <div class="approval-header">
-                <div class="approval-title" id="approvalCardTitle">🛑 人工审批挂起工作台（无阻塞持久化挂起 · 零工作线程占用）</div>
-                <span id="approvalMetaLabel" style="font-size:11.5px;color:var(--text-muted);"></span>
+                <div class="approval-title" id="approvalCardTitle">🛑 人工审批挂起工作台</div>
+                <span id="approvalMetaLabel" style="font-size:11px;color:var(--text-muted);"></span>
             </div>
             <div class="approval-reason" id="approvalReasonBox"></div>
             <div class="approval-form" id="approvalActionForm">
-                <input id="inpApprover" value="架构师-张工" placeholder="审批人姓名">
-                <input id="inpApprovalComment" value="变更风险与容器配额核验通过，准予断点续跑" placeholder="审批意见 / 驳回理由">
-                <button class="btn-success" id="btnApproveRun" onclick="submitApprovalDecision(true)">✅ 批准放行并断点续跑</button>
+                <input id="inpApprover" value="release-lead" placeholder="审批操作人">
+                <input id="inpApprovalComment" value="代码 Commit 与沙箱配额核验通过，准予发布" placeholder="审批意见 / 驳回原因">
+                <button class="btn-success" id="btnApproveRun" onclick="submitApprovalDecision(true)">✅ 批准并恢复执行</button>
                 <button class="btn-danger" id="btnRejectRun" onclick="submitApprovalDecision(false)">✖ 驳回终止</button>
             </div>
             <div class="approval-history-list" id="approvalHistoryList"></div>
         </div>
 
-        <!-- Week 3 核心新增：Stage 2 金丝雀 5% 灰度分流与 SLO 自动回滚大盘 -->
+        <!-- Stage 2: 真七层 HTTP 反向代理灰度监控与实时请求探测台 -->
         <div class="canary-card" id="canaryCard">
             <div class="canary-top">
-                <div class="canary-title" id="canaryCardTitle">🐤 Stage 2 · 金丝雀灰度分流与 SLO 熔断守护大盘</div>
+                <div class="canary-title" id="canaryCardTitle">🐤 Stage 2 · 七层 HTTP 反向代理灰度监控</div>
                 <div id="canaryActionBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
             </div>
 
             <div class="traffic-bar-container">
                 <div class="traffic-bar-labels">
-                    <span id="lblStableWeight" style="color:#34d399;">Stable 基线: 95%</span>
-                    <span id="lblCanaryWeight" style="color:#fbbf24;">Canary 金丝雀: 5%</span>
+                    <span id="lblStableWeight" style="color:#34d399;">Stable: 95%</span>
+                    <span id="lblCanaryWeight" style="color:#fbbf24;">Canary: 5%</span>
                 </div>
                 <div class="traffic-split-track">
                     <div class="traffic-seg-stable" id="barSegStable" style="width:95%;"></div>
@@ -804,24 +894,24 @@
 
             <div class="canary-metrics-grid">
                 <div class="metric-box">
-                    <div class="metric-label">总观测请求 (CRC32分桶)</div>
+                    <div class="metric-label">真实 HTTP 反代总请求</div>
                     <div class="metric-val" id="mTotalReq">0</div>
                     <div class="metric-sub" id="mSplitDetail">Stable 0 / Canary 0</div>
                 </div>
                 <div class="metric-box">
-                    <div class="metric-label">基线稳定版 (95% 保护区)</div>
-                    <div class="metric-val safe" id="mStableHealth">100% OK</div>
-                    <div class="metric-sub" id="mStableSub">0 报错 · 用户零感知</div>
+                    <div class="metric-label">基线实例健康度</div>
+                    <div class="metric-val safe" id="mStableHealth">100% 200 OK</div>
+                    <div class="metric-sub" id="mStableSub">PID: - · 0 异常</div>
                 </div>
                 <div class="metric-box">
-                    <div class="metric-label">金丝雀 5xx 错误率 vs 红线</div>
+                    <div class="metric-label">金丝雀真实 5xx 错误率</div>
                     <div class="metric-val" id="mCanaryErrRate">0.00%</div>
-                    <div class="metric-sub" id="mThresholdSub">熔断阈值: 10.0% (最小样本 5)</div>
+                    <div class="metric-sub" id="mThresholdSub">红线: 10.0% (最小样本 5)</div>
                 </div>
                 <div class="metric-box">
-                    <div class="metric-label">金丝雀平均响应延迟</div>
+                    <div class="metric-label">金丝雀真实网络均耗</div>
                     <div class="metric-val" id="mCanaryLatency">0 ms</div>
-                    <div class="metric-sub" id="mInitialWeightSub">初始放量权重: 5%</div>
+                    <div class="metric-sub" id="mCanaryPidSub">Canary PID: -</div>
                 </div>
             </div>
 
@@ -829,41 +919,44 @@
 
             <div class="canary-toolbar">
                 <div class="gateway-tester">
-                    <span style="color:var(--text-muted);">网关一致性哈希粘性路由实测:</span>
-                    <input type="text" id="inpTestUserId" value="user_88" placeholder="输入 userId">
-                    <label class="chk-inline" title="模拟内部 QA 携带 X-Canary-Tag: always 请求头">
+                    <span style="color:var(--text-muted);">真 HTTP 反代请求探测:</span>
+                    <input type="text" id="inpProxyPath" value="/api/orders/quote?sku=SKU_101&qty=2" style="width:230px;padding:4px 8px;font-size:11.5px;font-family:Consolas,monospace;" placeholder="业务路径">
+                    <input type="text" id="inpTestUserId" value="user_88" style="width:100px;padding:4px 8px;font-size:11.5px;" placeholder="X-User-Id">
+                    <label class="chk-inline" title="附加请求头 X-Canary-Tag: always">
                         <input type="checkbox" id="chkForceHeader">
-                        <span>染色头 X-Canary-Tag</span>
+                        <span>X-Canary-Tag: always</span>
                     </label>
-                    <button class="btn-ghost" style="padding:4px 9px;font-size:11.5px;" onclick="testSingleGatewayRoute()">
-                        🎯 单次网关路由探测
+                    <button class="btn-ghost" style="padding:4px 10px;font-size:11.5px;" onclick="sendRealProxyInspectRequest()">
+                        📡 发送真实 HTTP 反代请求
                     </button>
                 </div>
-                <span id="gatewayTestOutput" style="font-size:11.5px;color:#67e8f9;font-family:Consolas,monospace;"></span>
+                <div class="gateway-resp-box" id="gatewayRespBox"></div>
             </div>
         </div>
 
+        <!-- 实时 SSE 构建与部署日志终端 -->
         <div class="terminal-box">
             <div class="terminal-bar">
                 <div class="mac-dots">
                     <span class="dot dot-r"></span>
                     <span class="dot dot-y"></span>
                     <span class="dot dot-g"></span>
-                    <span style="margin-left:8px;">实时交付、沙箱与金丝雀灰度控制台 (SSE EventStream)</span>
+                    <span style="margin-left:8px;">构建、进程监管与反代网关实时日志流 (SSE)</span>
                 </div>
                 <span id="streamStateLabel">IDLE</span>
             </div>
-            <div class="terminal-body" id="terminalBody">欢迎使用 MiniHarness (Week 1 ~ Week 3 全闭环终极版)！
-推荐立即点击顶部按钮观看第 3 周新增的【5% 金丝雀灰度分流 + 报错超标自动回滚】：
-1. 🚨【演练1 · 5%灰度报错超标自动回滚】：构建通过后进入 5% 金丝雀分流，新版本因空指针触发高频 500 报错（95% 基线流量全程 0 报错），达到最小置信样本后毫秒级将灰度流量切回 0% (ROLLED_BACK) 并自动产出 AI 灰度事故复盘报告！
-2. 🐤【演练2 · 5%灰度健康全量转正】：5% 金丝雀观测期 0 报错通过 SLO 校验，自动阶梯扩量 5% -> 50% -> 100% 晋升为新基线版本！</div>
+            <div class="terminal-body" id="terminalBody">MiniHarness 交付控制台已就绪。
+1. 左侧已预置真实订单计费微服务项目「order-pricing-service」(目录: D:/xfg/Harness/demo-order-service)；
+2. 点击项目卡片上的「▶ 发布」按钮：将执行真实 Git Commit 锁定 -> 责任链门禁审计 -> Maven 打包 Jar -> 拉起 :9081 基线与 :9082 金丝雀双 JVM 进程 -> 真七层 HTTP 反向代理 5% 灰度验证与零停机滚动升级；
+3. 点击项目卡片「✎」可随时修改服务启动参数（例如填入 `-Dorder.bug.nullCoupon=true` 测试真实 HTTP 500 报错超标自动切零与强杀 :9082 故障进程）。</div>
         </div>
 
+        <!-- AI 故障诊断与回滚复盘卡片 -->
         <div class="ai-card" id="aiCard">
             <div class="ai-card-header">
-                <div class="ai-card-title">🤖 AI 智能排障、门禁治理与灰度回滚复盘报告</div>
-                <button class="btn-ghost" style="padding:4px 10px;font-size:12px;" id="btnReDiagnose" onclick="reDiagnoseCurrentRun()">
-                    🔄 重新调用 AI 诊断
+                <div class="ai-card-title">🤖 AI 故障根因诊断与回滚复盘报告</div>
+                <button class="btn-ghost" style="padding:3px 9px;font-size:11.5px;" id="btnReDiagnose" onclick="reDiagnoseCurrentRun()">
+                    ↻ 重新诊断
                 </button>
             </div>
             <div class="ai-card-content" id="aiCardContent"></div>
@@ -871,107 +964,214 @@
     </main>
 </div>
 
-<!-- 新建项目弹窗 -->
-<div class="modal-mask" id="createModal">
+<!-- 新建 / 编辑项目配置弹窗 -->
+<div class="modal-mask" id="projectModal">
     <div class="modal">
-        <h3>新建交付项目（门禁 + 容器沙箱 + 5% 金丝雀自动回滚配置）</h3>
-        <div class="form-row-2">
-            <div class="form-group">
-                <label>项目名称 (唯一)</label>
-                <input id="inpProjName" placeholder="例如: order-canary-service">
+        <h3 id="projectModalTitle">新建交付项目配置</h3>
+
+        <div class="form-section">
+            <div class="form-section-title"><span>1. 基础信息与 Git 仓库源码配置</span></div>
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label>项目唯一标识名 (name)</label>
+                    <input id="inpProjName" placeholder="例如: order-pricing-service">
+                </div>
+                <div class="form-group">
+                    <label>本机检出/构建工作目录 (workDir)</label>
+                    <input id="inpWorkDir" value="D:/xfg/Harness/demo-order-service">
+                </div>
             </div>
             <div class="form-group">
-                <label>本机工作目录 (workDir)</label>
-                <input id="inpWorkDir" value="D:/xfg/Harness">
+                <label>项目描述</label>
+                <input id="inpProjDesc" placeholder="业务服务说明">
             </div>
-        </div>
-        <div class="form-group">
-            <label>项目描述</label>
-            <input id="inpProjDesc" placeholder="例如: 订单计费服务 5% 金丝雀渐进式发布">
-        </div>
-        <div class="form-row-2">
-            <div class="form-group">
-                <label>目标发布环境</label>
-                <select id="inpEnvType">
-                    <option value="DEV">DEV (研发环境)</option>
-                    <option value="STAGING">STAGING (预发灰度环境)</option>
-                    <option value="PROD">PROD (生产环境 - 自动触发人工审批门禁)</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label>执行沙箱隔离模式</label>
-                <select id="inpSandboxMode" onchange="toggleDockerFields()">
-                    <option value="DOCKER_AUTO">DOCKER_AUTO (容器沙箱优先 · 无Docker自动降级)</option>
-                    <option value="HOST">HOST (宿主机本地子进程)</option>
-                    <option value="DOCKER">DOCKER (强制真实容器隔离)</option>
-                </select>
-            </div>
-        </div>
-        <div class="form-group" id="dockerConfigBox">
-            <label>Docker 容器沙箱 Cgroups 资源配额与网络隔离</label>
-            <div class="form-row-4">
-                <input id="inpDockerImage" value="maven:3.9.6-eclipse-temurin-17" placeholder="基础镜像">
-                <input id="inpDockerCpu" value="1.0" placeholder="CPU核数">
-                <input id="inpDockerMem" value="512m" placeholder="内存上限">
-                <select id="inpDockerNet">
-                    <option value="bridge">bridge 桥接</option>
-                    <option value="none">none 全断网</option>
-                </select>
+            <div class="form-row-3">
+                <div>
+                    <label>远程/本地 Git 仓库 URL (留空则直接构建 workDir)</label>
+                    <input id="inpGitRepoUrl" placeholder="例如: https://github.com/org/repo.git">
+                </div>
+                <div>
+                    <label>监控与检出分支 (gitBranch)</label>
+                    <input id="inpGitBranch" value="master">
+                </div>
+                <div>
+                    <label>Webhook 验签密钥 (HMAC / Token)</label>
+                    <input id="inpWebhookSecret" value="harness-prod-secret">
+                </div>
             </div>
         </div>
 
-        <!-- Week 3 金丝雀灰度与自动回滚配置区 -->
-        <div class="canary-cfg-panel">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
-                <label class="chk-inline" style="font-weight:700;color:#6ee7b7;">
-                    <input type="checkbox" id="inpCanaryEnabled" checked onchange="toggleCanaryFields()">
-                    <span>🐤 构建成功后开启 Stage 2 金丝雀灰度分流与报错超标自动回滚</span>
-                </label>
+        <div class="form-section">
+            <div class="form-section-title">
+                <span>2. 发布环境风控与构建沙箱配额</span>
                 <label class="chk-inline">
                     <input type="checkbox" id="inpProjApproval">
-                    <span>🔒 开启项目级前置人工审批</span>
+                    <span>🔒 开启前置强制人工审批</span>
                 </label>
             </div>
-            <div id="canaryFieldsBox">
-                <div class="form-row-3" style="margin-bottom:8px;">
+            <div class="form-row-2" style="margin-bottom:8px;">
+                <div>
+                    <label>目标发布环境 (envType)</label>
+                    <select id="inpEnvType">
+                        <option value="DEV">DEV (开发环境)</option>
+                        <option value="STAGING">STAGING (预发联调环境)</option>
+                        <option value="PROD">PROD (生产环境 · 责任链自动升级人工审批)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>构建执行隔离模式 (sandboxMode)</label>
+                    <select id="inpSandboxMode" onchange="toggleDockerFields()">
+                        <option value="DOCKER_AUTO">DOCKER_AUTO (容器沙箱优先 · 无Docker自动降级)</option>
+                        <option value="HOST">HOST (宿主机本地子进程)</option>
+                        <option value="DOCKER">DOCKER (严格真实 Docker 容器隔离)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="dockerConfigBox">
+                <div class="form-row-4">
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">初始灰度分流比例 (%)</label>
+                        <label>Docker 构建镜像</label>
+                        <input id="inpDockerImage" value="maven:3.9.6-eclipse-temurin-17">
+                    </div>
+                    <div>
+                        <label>CPU 配额 (--cpus)</label>
+                        <input id="inpDockerCpu" value="1.0">
+                    </div>
+                    <div>
+                        <label>内存配额 (--memory)</label>
+                        <input id="inpDockerMem" value="512m">
+                    </div>
+                    <div>
+                        <label>容器网络</label>
+                        <select id="inpDockerNet">
+                            <option value="bridge">bridge</option>
+                            <option value="none">none 断网</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section">
+            <div class="form-section-title">
+                <span>3. 构建与测试步骤 (Fail-Fast 顺序执行)</span>
+                <button class="btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="addModalStepRow('','',false)">+ 添加步骤</button>
+            </div>
+            <div id="modalStepsContainer"></div>
+        </div>
+
+        <div class="form-section">
+            <div class="form-section-title">
+                <span>4. 真双端口服务进程部署与七层 HTTP 反代灰度</span>
+                <div style="display:flex;gap:12px;">
+                    <label class="chk-inline">
+                        <input type="checkbox" id="inpDeployEnabled" checked onchange="toggleDeployCanaryFields()">
+                        <span>🖧 托管双端口进程部署</span>
+                    </label>
+                    <label class="chk-inline" style="color:#6ee7b7;">
+                        <input type="checkbox" id="inpCanaryEnabled" checked onchange="toggleDeployCanaryFields()">
+                        <span>🐤 开启七层反代灰度与自动回滚</span>
+                    </label>
+                </div>
+            </div>
+            <div id="deployFieldsBox" style="margin-bottom:8px;">
+                <div class="form-row-2" style="margin-bottom:7px;">
+                    <div>
+                        <label>可执行 Jar 产物相对路径 (artifactPath)</label>
+                        <input id="inpArtifactPath" value="target/demo-order-service.jar">
+                    </div>
+                    <div>
+                        <label>候选进程附加 JVM 参数 (serviceArgs，可填 -Dorder.bug.nullCoupon=true 验证真500回滚)</label>
+                        <input id="inpServiceArgs" placeholder="例如: -Xmx256m">
+                    </div>
+                </div>
+                <div class="form-row-4">
+                    <div>
+                        <label>存活探针路径 (healthCheckPath)</label>
+                        <input id="inpHealthPath" value="/health">
+                    </div>
+                    <div>
+                        <label>基线端口 (stablePort)</label>
+                        <input type="number" id="inpStablePort" value="9081" onchange="syncUrlsFromPorts()">
+                    </div>
+                    <div>
+                        <label>金丝雀端口 (canaryPort)</label>
+                        <input type="number" id="inpCanaryPort" value="9082" onchange="syncUrlsFromPorts()">
+                    </div>
+                    <div>
+                        <label>回滚附加清理命令 (可选)</label>
+                        <input id="inpRollbackCmd" placeholder="可选脚本">
+                    </div>
+                </div>
+            </div>
+            <div id="canaryFieldsBox">
+                <div class="form-row-2" style="margin-bottom:7px;">
+                    <div>
+                        <label>基线上游 HTTP 地址 (stableUrl)</label>
+                        <input id="inpStableUrl" value="http://127.0.0.1:9081">
+                    </div>
+                    <div>
+                        <label>金丝雀上游 HTTP 地址 (canaryUrl)</label>
+                        <input id="inpCanaryUrl" value="http://127.0.0.1:9082">
+                    </div>
+                </div>
+                <div class="form-row-3" style="margin-bottom:7px;">
+                    <div>
+                        <label>初始金丝雀流量比例 (%)</label>
                         <input type="number" id="inpCanaryWeight" value="5" min="1" max="50">
                     </div>
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">错误率回滚红线 (%)</label>
+                        <label>真实 5xx 错误率回滚阈值 (%)</label>
                         <input type="number" id="inpErrorThreshold" value="10.0" step="0.5" min="0.5" max="100">
                     </div>
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">最小置信样本数 (防误杀)</label>
+                        <label>最小置信样本请求数</label>
                         <input type="number" id="inpMinSample" value="5" min="1" max="100">
                     </div>
                 </div>
                 <div class="form-row-3">
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">当前基线版本 (Stable)</label>
-                        <input id="inpStableVer" value="v1.0.0-stable">
+                        <label>灰度业务 HTTP 验证路径 (canaryProbePath)</label>
+                        <input id="inpCanaryProbePath" value="/api/orders/quote?sku=SKU_101&qty=2">
                     </div>
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">待发金丝雀版本 (Canary)</label>
-                        <input id="inpCanaryVer" value="v1.1.0-canary">
+                        <label>当前稳定基线版本号</label>
+                        <input id="inpStableVer" value="v1.0.0">
                     </div>
                     <div>
-                        <label style="font-size:11.5px;color:var(--text-muted);">演练5xx故障注入率 (0=健康)</label>
-                        <input type="number" id="inpFaultRate" value="0" min="0" max="100">
+                        <label>本次待发布版本号</label>
+                        <input id="inpCanaryVer" value="v1.1.0">
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="form-group">
-            <label>构建步骤列表 (支持单独勾选某一步的「🔒 步前审批」)</label>
-            <div id="modalStepsContainer"></div>
-            <button class="btn-ghost" style="margin-top:4px;padding:5px 10px;font-size:12px;" onclick="addModalStepRow('','',false)">+ 添加一步</button>
-        </div>
         <div class="modal-footer">
-            <button class="btn-ghost" onclick="closeCreateModal()">取消</button>
-            <button class="btn-primary" onclick="submitCreateProject()">保存项目</button>
+            <button class="btn-ghost" onclick="closeProjectModal()">取消</button>
+            <button class="btn-primary" onclick="submitProjectForm()">保存配置</button>
+        </div>
+    </div>
+</div>
+
+<!-- Git Webhook 接入与签名触发测试弹窗 -->
+<div class="modal-mask" id="webhookModal">
+    <div class="modal" style="width:620px;">
+        <h3>🔗 Git Webhook 自动触发接入指南</h3>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">
+            将下方 Webhook 地址配置到 GitHub / GitLab / Gitee 仓库的 Push 事件中（支持 <code>X-Hub-Signature-256</code> HMAC-SHA256 验签与 <code>X-Gitlab-Token</code> 鉴权）：
+        </div>
+        <div class="form-group">
+            <label>当前选中项目 Webhook 接收端点</label>
+            <div class="code-block" id="whEndpointBox"></div>
+        </div>
+        <div class="form-group">
+            <label>命令行调用示例 (GitLab / 通用 Token 方式)</label>
+            <div class="code-block" id="whCurlBox"></div>
+        </div>
+        <div id="whTestResult" style="font-size:12px;color:#34d399;margin-top:8px;"></div>
+        <div class="modal-footer">
+            <button class="btn-ghost" onclick="closeWebhookModal()">关闭</button>
+            <button class="btn-primary" onclick="fireTestWebhookPush()">📡 发送签名 Push 事件触发构建</button>
         </div>
     </div>
 </div>
@@ -979,6 +1179,7 @@
 <script>
     let projects = [];
     let selectedProjectId = null;
+    let editingProjectId = null;
     let activeRunId = null;
     let activeRunProjectId = null;
     let currentCanaryId = null;
@@ -986,10 +1187,15 @@
     let stepPollTimer = null;
 
     window.addEventListener('DOMContentLoaded', async () => {
+        document.addEventListener('click', () => {
+            document.getElementById('presetMenu').classList.remove('open');
+        });
         loadDockerProbe(false);
         await loadProjects();
         if (projects.length > 0) {
-            await selectProject(projects[0].id);
+            // 默认优先选中开启了真部署灰度的业务项目
+            const preferred = projects.find(p => p.deployEnabled) || projects[0];
+            await selectProject(preferred.id);
         }
     });
 
@@ -1002,20 +1208,25 @@
         return json.data;
     }
 
+    function togglePresetMenu(e) {
+        e.stopPropagation();
+        document.getElementById('presetMenu').classList.toggle('open');
+    }
+
     async function loadDockerProbe(force) {
         const pill = document.getElementById('dockerStatusPill');
         try {
             const snap = await apiFetch(`/api/sandbox/status?refresh=${force}`);
-            pill.title = snap.detail + '（点击重新探测）';
+            pill.title = snap.detail;
             if (snap.available) {
-                pill.className = 'docker-probe-pill online';
-                pill.textContent = `🐳 Docker v${snap.serverVersion} 在线`;
+                pill.className = 'infra-pill online';
+                pill.textContent = `🐳 Docker v${snap.serverVersion}`;
             } else {
-                pill.className = 'docker-probe-pill';
-                pill.textContent = '🐳 Docker 未启动 (DOCKER_AUTO 就绪)';
+                pill.className = 'infra-pill';
+                pill.textContent = '🐳 Docker: DOCKER_AUTO 沙箱模式';
             }
         } catch (e) {
-            pill.textContent = '🐳 沙箱探针未知';
+            pill.textContent = '🐳 沙箱未知';
         }
     }
 
@@ -1026,14 +1237,14 @@
         container.innerHTML = '';
 
         projects.forEach(p => {
-            let stepCount = 0;
-            try { stepCount = JSON.parse(p.stepsConfig).length; } catch (e) {}
             const env = p.envType || 'DEV';
             const sandbox = p.sandboxMode || 'HOST';
             const isDocker = sandbox.startsWith('DOCKER');
-            const approvalTag = p.requireApproval ? '<span class="mini-tag">🔒 审批</span>' : '';
+            const deployTag = p.deployEnabled
+                ? `<span class="mini-tag">🖧 :${p.stablePort || 9081}/:${p.canaryPort || 9082}</span>` : '';
             const canaryTag = p.canaryEnabled
-                ? `<span class="mini-tag canary">🐤 ${p.canaryWeight || 5}%灰度</span>` : '';
+                ? `<span class="mini-tag canary">L7 ${p.canaryWeight || 5}%灰度</span>` : '';
+            const approvalTag = p.requireApproval ? '<span class="mini-tag">🔒 审批</span>' : '';
 
             const div = document.createElement('div');
             div.className = 'project-card' + (p.id === selectedProjectId ? ' active' : '');
@@ -1041,14 +1252,18 @@
             div.innerHTML = `
                 <div class="project-card-top">
                     <span class="project-name">${escapeHtml(p.name)}</span>
-                    <button class="btn-mini-run" onclick="event.stopPropagation(); triggerBuild(${p.id})">▶ 构建</button>
+                    <div class="project-card-actions">
+                        <button class="btn-icon" title="编辑项目配置" onclick="event.stopPropagation(); openProjectModal(${p.id})">✎</button>
+                        <button class="btn-icon" title="删除项目" onclick="event.stopPropagation(); removeProject(${p.id})">🗑</button>
+                        <button class="btn-mini-run" onclick="event.stopPropagation(); triggerBuild(${p.id})">▶ 发布</button>
+                    </div>
                 </div>
                 <div class="project-tags">
                     <span class="mini-tag env-${escapeHtml(env)}">${escapeHtml(env)}</span>
-                    <span class="mini-tag ${isDocker ? 'docker' : ''}">${isDocker ? '🐳 ' : ''}${escapeHtml(sandbox)}</span>
+                    <span class="mini-tag ${isDocker ? 'docker' : ''}">${escapeHtml(sandbox)}</span>
+                    ${deployTag}
                     ${canaryTag}
                     ${approvalTag}
-                    <span class="mini-tag">${stepCount} 步</span>
                 </div>
                 <div class="project-dir" title="${escapeHtml(p.workDir)}">📁 ${escapeHtml(p.workDir)}</div>
             `;
@@ -1061,7 +1276,85 @@
         await loadProjects();
         const proj = projects.find(p => p.id === projectId);
         document.getElementById('currentProjLabel').textContent = proj ? proj.name : '';
+        if (proj && proj.canaryProbePath) {
+            document.getElementById('inpProxyPath').value = proj.canaryProbePath;
+        }
+        await refreshInstanceTopology();
         await loadRunHistory(projectId);
+    }
+
+    async function refreshInstanceTopology() {
+        const card = document.getElementById('topologyCard');
+        const proj = projects.find(p => p.id === selectedProjectId);
+        if (!proj || (!proj.deployEnabled && !proj.canaryEnabled)) {
+            card.classList.remove('visible');
+            return;
+        }
+        card.classList.add('visible');
+        const probePath = proj.canaryProbePath || '/health';
+        document.getElementById('proxyEntryLabel').textContent =
+            `反代网关: ${location.origin}/api/proxy/${proj.id}${probePath}`;
+
+        try {
+            const topo = await apiFetch(`/api/instances/projects/${proj.id}`);
+            renderSingleInstanceBox('Stable', topo.stable);
+            renderSingleInstanceBox('Canary', topo.canary);
+        } catch (e) {}
+    }
+
+    function renderSingleInstanceBox(labelKey, snap) {
+        if (!snap) return;
+        const box = document.getElementById('box' + labelKey + 'Inst');
+        const meta = document.getElementById('meta' + labelKey + 'Inst');
+        const badge = document.getElementById('badge' + labelKey + 'Inst');
+        if (snap.alive) {
+            box.className = 'instance-box alive';
+            badge.className = 'badge badge-UP';
+            badge.textContent = '200 UP';
+            meta.textContent = `${snap.baseUrl} | PID=${snap.pid || 'ext'} | ver=${snap.version || '-'} | ${snap.probeLatencyMs}ms`;
+        } else {
+            box.className = 'instance-box';
+            badge.className = 'badge badge-DOWN';
+            badge.textContent = labelKey === 'Canary' ? 'OFFLINE' : 'STOPPED';
+            meta.textContent = `${snap.baseUrl} | 未监听端口`;
+        }
+    }
+
+    async function manualStartStable() {
+        if (!selectedProjectId) return;
+        try {
+            await apiFetch(`/api/instances/projects/${selectedProjectId}/start-stable`, { method: 'POST' });
+            await refreshInstanceTopology();
+        } catch (err) {
+            alert('启动基线实例失败: ' + err.message);
+        }
+    }
+
+    async function manualStopAllInstances() {
+        if (!selectedProjectId) return;
+        try {
+            await apiFetch(`/api/instances/projects/${selectedProjectId}/stop-all`, { method: 'POST' });
+            await refreshInstanceTopology();
+        } catch (err) {
+            alert('停止实例失败: ' + err.message);
+        }
+    }
+
+    async function removeProject(id) {
+        const proj = projects.find(p => p.id === id);
+        if (!confirm(`确认删除项目 [${proj ? proj.name : id}] 吗？`)) return;
+        try {
+            await apiFetch(`/api/projects/${id}`, { method: 'DELETE' });
+            await loadProjects();
+            if (projects.length > 0) {
+                await selectProject(projects[0].id);
+            } else {
+                selectedProjectId = null;
+                document.getElementById('runList').innerHTML = '';
+            }
+        } catch (err) {
+            alert('删除失败: ' + err.message);
+        }
     }
 
     async function loadRunHistory(projectId) {
@@ -1069,23 +1362,25 @@
         const listEl = document.getElementById('runList');
         listEl.innerHTML = '';
         if (runs.length === 0) {
-            listEl.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);padding:10px 4px;">暂无运行记录，点击上方「▶ 构建」开始</div>';
+            listEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:10px 4px;">暂无交付记录，点击项目卡片「▶ 发布」启动</div>';
             return;
         }
         runs.forEach(r => {
             const item = document.createElement('div');
             item.className = 'run-item' + (r.id === activeRunId ? ' active' : '');
             item.onclick = () => inspectRun(r.id);
-            let durText = (r.durationMs || 0) + ' ms';
-            if (r.status === 'RUNNING') durText = '构建执行中...';
-            else if (r.status === 'CANARY_RUNNING') durText = '🐤 5% 灰度观测中...';
-            else if (r.status === 'WAITING_APPROVAL') durText = '⏸ 待人工审批';
-            const envTag = r.envType ? `[${r.envType}] ` : '';
-            const aiTag = r.aiDiagnosis ? ' · 🤖' : '';
+
+            let statusHint = (r.durationMs || 0) + 'ms';
+            if (r.status === 'RUNNING') statusHint = '构建中...';
+            else if (r.status === 'CANARY_RUNNING') statusHint = 'L7反代灰度中...';
+            else if (r.status === 'WAITING_APPROVAL') statusHint = '待审批放行';
+
+            const gitPart = r.gitCommitSha ? `${r.gitBranch || 'HEAD'}@${r.gitCommitSha} · ` : '';
+            const aiPart = r.aiDiagnosis ? ' · 🤖' : '';
             item.innerHTML = `
                 <div>
-                    <div style="font-size:13px;font-weight:600;">Run #${r.id} <span style="font-weight:400;font-size:11.5px;color:var(--text-muted);">${escapeHtml(envTag)}${escapeHtml(r.sandboxMode || '')}</span></div>
-                    <div class="run-meta">${durText}${aiTag}</div>
+                    <div style="font-size:12.8px;font-weight:600;">Run #${r.id} <span style="font-weight:400;font-size:11px;color:var(--text-muted);">[${escapeHtml(r.envType || 'DEV')}]</span></div>
+                    <div class="run-meta">${escapeHtml(gitPart)}${statusHint}${aiPart}</div>
                 </div>
                 <span class="badge badge-${r.status}">${r.status}</span>
             `;
@@ -1096,20 +1391,19 @@
     async function triggerBuild(projectId) {
         try {
             if (selectedProjectId !== projectId) {
-                selectedProjectId = projectId;
-                await loadProjects();
+                await selectProject(projectId);
             }
             const runId = await apiFetch(`/api/pipeline/trigger?projectId=${projectId}`, { method: 'POST' });
             await loadRunHistory(projectId);
             await inspectRun(runId);
         } catch (err) {
-            alert('触发构建失败: ' + err.message);
+            alert('触发流水线失败: ' + err.message);
         }
     }
 
     async function inspectRun(runId) {
         activeRunId = runId;
-        document.getElementById('gatewayTestOutput').textContent = '';
+        document.getElementById('gatewayRespBox').classList.remove('visible');
         closeCurrentStream();
         if (selectedProjectId) {
             await loadRunHistory(selectedProjectId);
@@ -1120,39 +1414,37 @@
         document.getElementById('streamStateLabel').textContent = '🟢 LIVE STREAMING...';
 
         await refreshRunAndStepsSnapshot(runId);
-
-        stepPollTimer = setInterval(() => refreshRunAndStepsSnapshot(runId), 800);
+        stepPollTimer = setInterval(() => {
+            refreshRunAndStepsSnapshot(runId);
+            refreshInstanceTopology();
+        }, 900);
 
         const es = new EventSource(`/api/pipeline/runs/${runId}/stream`);
         currentEventSource = es;
 
-        es.addEventListener('log', (e) => {
-            appendTerminalLine(e.data);
-        });
+        es.addEventListener('log', (e) => appendTerminalLine(e.data));
 
         es.addEventListener('paused', async (e) => {
-            document.getElementById('streamStateLabel').textContent = '⏸ PAUSED (' + e.data + ' · 工作线程已释放)';
+            document.getElementById('streamStateLabel').textContent = '⏸ PAUSED (' + e.data + ')';
             closeCurrentStream();
             await refreshRunAndStepsSnapshot(runId);
-            if (selectedProjectId) {
-                await loadRunHistory(selectedProjectId);
-            }
+            if (selectedProjectId) await loadRunHistory(selectedProjectId);
         });
 
         es.addEventListener('done', async (e) => {
-            document.getElementById('streamStateLabel').textContent = '⏹ STREAM COMPLETED (' + e.data + ')';
+            document.getElementById('streamStateLabel').textContent = '⏹ COMPLETED (' + e.data + ')';
             closeCurrentStream();
             await refreshRunAndStepsSnapshot(runId);
             await loadProjects();
-            if (selectedProjectId) {
-                await loadRunHistory(selectedProjectId);
-            }
+            await refreshInstanceTopology();
+            if (selectedProjectId) await loadRunHistory(selectedProjectId);
         });
 
         es.onerror = () => {
             document.getElementById('streamStateLabel').textContent = '⏹ STREAM CLOSED';
             closeCurrentStream();
             refreshRunAndStepsSnapshot(runId);
+            refreshInstanceTopology();
         };
     }
 
@@ -1171,8 +1463,16 @@
                 `Run #${run.id} · ${proj ? proj.name : ('Project ' + run.projectId)}`;
             document.getElementById('stageStatusBadge').innerHTML =
                 `<span class="badge badge-${run.status}">${run.status}</span>`;
+
+            if (run.gitCommitSha) {
+                document.getElementById('stageGitBadge').innerHTML =
+                    `<span class="git-chip" title="${escapeHtml(run.gitCommitMsg || '')}">🌿 ${escapeHtml(run.gitBranch || 'HEAD')} @ ${escapeHtml(run.gitCommitSha)}</span>`;
+            } else {
+                document.getElementById('stageGitBadge').innerHTML = '';
+            }
+
             document.getElementById('stageRunStats').textContent =
-                `环境: ${run.envType || 'DEV'} | 沙箱: ${run.sandboxMode || 'HOST'} | 触发: ${run.triggerBy} | 耗时: ${run.durationMs || 0} ms`;
+                `触发: ${run.triggerBy} | 环境: ${run.envType || 'DEV'} | 沙箱: ${run.sandboxMode || 'HOST'} | 耗时: ${run.durationMs || 0} ms`;
 
             renderPolicyBar(run);
             renderStepsBar(steps);
@@ -1186,7 +1486,6 @@
         const wrap = document.getElementById('policyBarWrap');
         const row = document.getElementById('policyChainRow');
         const finalLabel = document.getElementById('policyFinalLabel');
-
         if (!run.policyReport) {
             wrap.classList.remove('visible');
             return;
@@ -1197,11 +1496,9 @@
             wrap.classList.remove('visible');
             return;
         }
-
         wrap.classList.add('visible');
-        finalLabel.innerHTML = `最终裁决: <span class="badge badge-${run.policyDecision}">${escapeHtml(run.policyDecision)}</span>`;
+        finalLabel.innerHTML = `裁决: <span class="badge badge-${run.policyDecision}">${escapeHtml(run.policyDecision)}</span>`;
         row.innerHTML = '';
-
         items.forEach((it, idx) => {
             if (idx > 0) {
                 const arrow = document.createElement('span');
@@ -1213,10 +1510,7 @@
             node.className = `policy-node ${it.decision}`;
             node.title = `${it.policyName} (${it.policyCode}) [${it.costMs}ms]\n${it.reason}`;
             const icon = it.decision === 'PASS' ? '✔' : (it.decision === 'BLOCK' ? '✖' : '⚠');
-            node.innerHTML = `
-                <span>${icon} ${escapeHtml(it.policyName)}</span>
-                <span class="badge badge-${it.decision}">${escapeHtml(it.decision)}</span>
-            `;
+            node.innerHTML = `<span>${icon} ${escapeHtml(it.policyName)}</span><span class="badge badge-${it.decision}">${escapeHtml(it.decision)}</span>`;
             row.appendChild(node);
         });
     }
@@ -1224,7 +1518,7 @@
     function renderStepsBar(steps) {
         const bar = document.getElementById('stepsBar');
         if (!steps || steps.length === 0) {
-            bar.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">正在初始化构建步骤...</div>';
+            bar.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">等待初始化步骤...</div>';
             return;
         }
         bar.innerHTML = '';
@@ -1241,7 +1535,7 @@
             const lockIcon = s.requireApproval ? '🔒 ' : '';
             const sbTag = s.sandboxMode ? `[${s.sandboxMode}] ` : '';
             pill.title = s.containerCmd
-                ? `容器隔离规约:\n${s.containerCmd}\n\n业务命令: ${s.command}`
+                ? `容器隔离规约:\n${s.containerCmd}\n\n命令: ${s.command}`
                 : `命令: ${s.command}`;
             pill.innerHTML = `
                 <div class="step-pill-top">
@@ -1256,9 +1550,11 @@
 
     function renderCanaryCard(canary) {
         const card = document.getElementById('canaryCard');
+        const bridgeLbl = document.getElementById('lblBridgeSplit');
         if (!canary) {
             currentCanaryId = null;
             card.classList.remove('visible');
+            if (bridgeLbl) bridgeLbl.textContent = 'Stable 100% / Canary 0%';
             return;
         }
         currentCanaryId = canary.id;
@@ -1268,14 +1564,18 @@
 
         const w = canary.canaryWeight != null ? canary.canaryWeight : 0;
         const stableW = Math.max(0, 100 - w);
+        if (bridgeLbl) bridgeLbl.textContent = `Stable ${stableW}% / Canary ${w}%`;
 
         document.getElementById('canaryCardTitle').innerHTML =
-            `🐤 Stage 2 · 金丝雀灰度分流与 SLO 自动回滚大盘 (#${canary.id}) `
+            `🐤 Stage 2 · 七层 HTTP 反向代理灰度监控 (#${canary.id}) `
             + `<span class="badge badge-${canary.status}">${canary.status}</span> `
-            + `<span style="font-size:11.5px;font-weight:500;color:var(--text-muted);">[${escapeHtml(canary.stableVersion)} ➜ ${escapeHtml(canary.canaryVersion)}]</span>`;
+            + `<span style="font-size:11px;font-weight:500;color:var(--text-muted);font-family:Consolas,monospace;">`
+            + `[${escapeHtml(canary.stableUrl || '')} (${escapeHtml(canary.stableVersion)}) ⇄ ${escapeHtml(canary.canaryUrl || '')} (${escapeHtml(canary.canaryVersion)})]</span>`;
 
-        document.getElementById('lblStableWeight').textContent = `Stable 基线 (${canary.stableVersion}): ${stableW}%`;
-        document.getElementById('lblCanaryWeight').textContent = `Canary 金丝雀 (${canary.canaryVersion}): ${w}%`;
+        document.getElementById('lblStableWeight').textContent =
+            `STABLE ${canary.stableUrl || ''} (${canary.stableVersion}): ${stableW}%`;
+        document.getElementById('lblCanaryWeight').textContent =
+            `CANARY ${canary.canaryUrl || ''} (${canary.canaryVersion}): ${w}%`;
         document.getElementById('barSegStable').style.width = `${stableW}%`;
         document.getElementById('barSegCanary').style.width = `${w}%`;
 
@@ -1284,8 +1584,9 @@
             `Stable ${canary.stableRequests || 0} / Canary ${canary.canaryRequests || 0}`;
 
         const sErr = canary.stableErrors || 0;
-        document.getElementById('mStableHealth').textContent = sErr === 0 ? '100% OK' : `${sErr} 报错`;
-        document.getElementById('mStableSub').textContent = `基线命中 ${canary.stableRequests || 0} 次 · ${sErr} 异常`;
+        document.getElementById('mStableHealth').textContent = sErr === 0 ? '100% 200 OK' : `${sErr} 5xx`;
+        document.getElementById('mStableSub').textContent =
+            `PID: ${canary.stablePid || 'ext'} · 5xx=${sErr}`;
 
         const errRate = canary.canaryErrorRate != null ? Number(canary.canaryErrorRate).toFixed(2) : '0.00';
         const threshold = canary.errorThresholdPct != null ? Number(canary.errorThresholdPct).toFixed(2) : '10.00';
@@ -1293,17 +1594,17 @@
         errEl.textContent = `${errRate}% (${canary.canaryErrors || 0}/${canary.canaryRequests || 0})`;
         errEl.className = 'metric-val ' + (Number(errRate) > Number(threshold) ? 'breach' : 'safe');
         document.getElementById('mThresholdSub').textContent =
-            `红线阈值: ${threshold}% | 最小样本: ${canary.minSampleSize}`;
+            `红线: ${threshold}% | 最小样本: ${canary.minSampleSize}`;
 
         document.getElementById('mCanaryLatency').textContent = `${canary.canaryAvgLatencyMs || 0} ms`;
-        document.getElementById('mInitialWeightSub').textContent =
-            `初始权重: ${canary.initialWeight}% -> 当前: ${w}%`;
+        document.getElementById('mCanaryPidSub').textContent =
+            `Canary PID: ${canary.canaryPid || 'ext'} (${canary.status === 'ROLLED_BACK' ? '已强杀终止' : (canary.status === 'PROMOTED' ? '已滚动交接' : '在线')})`;
 
         const banner = document.getElementById('canaryRollbackBanner');
         if (canary.status === 'ROLLED_BACK' && canary.rollbackReason) {
             banner.classList.add('visible');
-            banner.innerHTML = `<b>🚨 自动熔断回滚触发：</b>${escapeHtml(canary.rollbackReason)}`
-                + (canary.sampleErrorLog ? `<br><span style="opacity:0.85;font-family:Consolas,monospace;">堆栈采样: ${escapeHtml(canary.sampleErrorLog)}</span>` : '');
+            banner.innerHTML = `<b>🚨 自动切流与杀进程回滚：</b>${escapeHtml(canary.rollbackReason)}`
+                + (canary.sampleErrorLog ? `<br><span style="opacity:0.88;font-family:Consolas,monospace;">真实上游响应采样: ${escapeHtml(canary.sampleErrorLog)}</span>` : '');
         } else {
             banner.classList.remove('visible');
         }
@@ -1311,33 +1612,50 @@
         const btnBox = document.getElementById('canaryActionBtns');
         if (canary.status === 'CANARY_RUNNING') {
             btnBox.innerHTML = `
-                <button class="btn-ghost" style="padding:4px 9px;font-size:11.5px;" onclick="adjustCanaryWeight(25)">⚖️ 扩量至 25%</button>
-                <button class="btn-success" style="padding:4px 9px;font-size:11.5px;" onclick="manualPromoteCanary()">🚀 100% 全量转正</button>
-                <button class="btn-danger" style="padding:4px 9px;font-size:11.5px;" onclick="manualRollbackCanary()">⏪ 紧急切零回滚</button>
+                <button class="btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="injectRealTrafficBatch()">⚡ 发送 30 次真实 HTTP 流量</button>
+                <button class="btn-ghost" style="padding:4px 9px;font-size:11px;" onclick="adjustCanaryWeight(25)">⚖️ 扩量至 25%</button>
+                <button class="btn-success" style="padding:4px 9px;font-size:11px;" onclick="manualPromoteCanary()">🚀 100% 滚动转正</button>
+                <button class="btn-danger" style="padding:4px 9px;font-size:11px;" onclick="manualRollbackCanary()">⏪ 切零并杀金丝雀进程</button>
             `;
         } else {
             btnBox.innerHTML = '';
         }
     }
 
-    async function testSingleGatewayRoute() {
+    async function sendRealProxyInspectRequest() {
         const projId = activeRunProjectId || selectedProjectId;
         if (!projId) return;
+        const path = document.getElementById('inpProxyPath').value.trim();
         const uid = document.getElementById('inpTestUserId').value.trim();
         const forceHeader = document.getElementById('chkForceHeader').checked;
-        const outEl = document.getElementById('gatewayTestOutput');
+        const box = document.getElementById('gatewayRespBox');
+        box.classList.add('visible');
+        box.textContent = '正在向真实上游实例转发 HTTP 请求...';
         try {
             const headers = forceHeader ? { 'X-Canary-Tag': 'always' } : {};
-            const url = `/api/canary/gateway/${projId}` + (uid ? `?userId=${encodeURIComponent(uid)}` : '');
-            const res = await apiFetch(url, { headers });
-            outEl.style.color = res.targetGroup === 'CANARY' ? '#fbbf24' : '#34d399';
-            outEl.textContent = `桶#${res.hashBucket} (权重${res.activeCanaryWeight}%) => [${res.targetGroup} · ${res.servedVersion}] HTTP ${res.httpStatus} (${res.latencyMs}ms)`;
-            if (activeRunId) {
-                refreshRunAndStepsSnapshot(activeRunId);
-            }
+            const qs = new URLSearchParams();
+            if (uid) qs.set('userId', uid);
+            if (path) qs.set('path', path);
+            const res = await apiFetch(`/api/canary/gateway/${projId}?${qs.toString()}`, { headers });
+            box.style.color = res.httpStatus >= 500 ? '#f87171' : (res.targetGroup === 'CANARY' ? '#fbbf24' : '#34d399');
+            box.textContent = `[HTTP ${res.httpStatus} · ${res.latencyMs}ms] 桶#${res.hashBucket} (权重${res.activeCanaryWeight}%) -> `
+                + `${res.targetGroup} (${res.upstreamUrl} | PID=${res.servedPid || '-'} | ver=${res.servedVersion || '-'})\n`
+                + `真实响应体: ${res.responseBody || ''}`;
+            if (activeRunId) refreshRunAndStepsSnapshot(activeRunId);
         } catch (err) {
-            outEl.style.color = '#f87171';
-            outEl.textContent = '探测失败: ' + err.message;
+            box.style.color = '#f87171';
+            box.textContent = '反代请求失败: ' + err.message;
+        }
+    }
+
+    async function injectRealTrafficBatch() {
+        if (!currentCanaryId) return;
+        try {
+            const path = document.getElementById('inpProxyPath').value.trim();
+            await apiFetch(`/api/canary/releases/${currentCanaryId}/inject?requests=30&path=${encodeURIComponent(path)}`, { method: 'POST' });
+            if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
+        } catch (e) {
+            alert(e.message);
         }
     }
 
@@ -1346,9 +1664,7 @@
         try {
             await apiFetch(`/api/canary/releases/${currentCanaryId}/weight?weight=${w}`, { method: 'POST' });
             if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
-        } catch (e) {
-            alert(e.message);
-        }
+        } catch (e) { alert(e.message); }
     }
 
     async function manualPromoteCanary() {
@@ -1356,19 +1672,15 @@
         try {
             await apiFetch(`/api/canary/releases/${currentCanaryId}/promote`, { method: 'POST' });
             if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
-        } catch (e) {
-            alert(e.message);
-        }
+        } catch (e) { alert(e.message); }
     }
 
     async function manualRollbackCanary() {
         if (!currentCanaryId) return;
         try {
-            await apiFetch(`/api/canary/releases/${currentCanaryId}/rollback?reason=${encodeURIComponent('控制台人工紧急切零回滚')}`, { method: 'POST' });
+            await apiFetch(`/api/canary/releases/${currentCanaryId}/rollback?reason=${encodeURIComponent('控制台手动触发网关切零并下线金丝雀进程')}`, { method: 'POST' });
             if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
-        } catch (e) {
-            alert(e.message);
-        }
+        } catch (e) { alert(e.message); }
     }
 
     function renderApprovalCard(run, approvals) {
@@ -1383,22 +1695,21 @@
             card.classList.remove('visible');
             return;
         }
-
         card.classList.add('visible');
         const pending = approvals.find(a => a.status === 'PENDING');
         const decided = approvals.filter(a => a.status !== 'PENDING');
 
         if (pending && run.status === 'WAITING_APPROVAL') {
             card.classList.remove('decided');
-            titleEl.innerHTML = `🛑 待人工审批放行 · 审批单 #${pending.id} <span class="badge badge-WAITING_APPROVAL">${escapeHtml(pending.gateType)}</span>`;
-            metaEl.textContent = `挂起断点: 步骤 #${pending.stepOrder} | 超时截止: ${(pending.expireTime || '').replace('T', ' ')}`;
+            titleEl.innerHTML = `🛑 待人工审批放行 · 单据 #${pending.id} <span class="badge badge-WAITING_APPROVAL">${escapeHtml(pending.gateType)}</span>`;
+            metaEl.textContent = `断点: 步骤 #${pending.stepOrder} | 截止: ${(pending.expireTime || '').replace('T', ' ')}`;
             reasonBox.style.display = 'block';
-            reasonBox.textContent = '触发挂起原因：' + pending.suspendReason;
+            reasonBox.textContent = '挂起原因：' + pending.suspendReason;
             formEl.style.display = 'grid';
         } else {
             card.classList.add('decided');
-            titleEl.innerHTML = '📋 人工审批审计留痕记录';
-            metaEl.textContent = `共 ${approvals.length} 条审批记录`;
+            titleEl.innerHTML = '📋 审批审计记录';
+            metaEl.textContent = `共 ${approvals.length} 条`;
             reasonBox.style.display = 'none';
             formEl.style.display = 'none';
         }
@@ -1406,7 +1717,7 @@
         historyEl.innerHTML = '';
         decided.forEach(a => {
             const row = document.createElement('div');
-            row.style.marginTop = '5px';
+            row.style.marginTop = '4px';
             row.innerHTML = `<span class="badge badge-${a.status}">${a.status}</span> `
                 + `<b>[${escapeHtml(a.gateType)} · 步骤 #${a.stepOrder}]</b> `
                 + `操作人: <b>${escapeHtml(a.approver || 'SYSTEM')}</b> | 意见: ${escapeHtml(a.approvalComment || '-')}`;
@@ -1418,14 +1729,10 @@
         if (!activeRunId) return;
         const approver = document.getElementById('inpApprover').value.trim();
         const comment = document.getElementById('inpApprovalComment').value.trim();
-        if (!approver) {
-            alert('请填写审批操作人姓名');
-            return;
-        }
+        if (!approver) { alert('请填写审批人'); return; }
         const btnOk = document.getElementById('btnApproveRun');
         const btnNo = document.getElementById('btnRejectRun');
-        btnOk.disabled = true;
-        btnNo.disabled = true;
+        btnOk.disabled = true; btnNo.disabled = true;
         try {
             const action = approved ? 'approve' : 'reject';
             await apiFetch(`/api/pipeline/runs/${activeRunId}/${action}`, {
@@ -1435,10 +1742,9 @@
             });
             await inspectRun(activeRunId);
         } catch (err) {
-            alert('提交审批操作失败: ' + err.message);
+            alert('审批操作失败: ' + err.message);
         } finally {
-            btnOk.disabled = false;
-            btnNo.disabled = false;
+            btnOk.disabled = false; btnNo.disabled = false;
         }
     }
 
@@ -1450,7 +1756,7 @@
             content.textContent = run.aiDiagnosis;
         } else if (run.status === 'FAILED' || run.status === 'BLOCKED' || run.status === 'ROLLED_BACK') {
             card.classList.add('visible');
-            content.textContent = '⏳ 正在结合异常堆栈 / 灰度流量快照与 Git Diff 生成 AI 处置建议...';
+            content.textContent = '⏳ 正在结合真实报错堆栈 / 上游 5xx 响应体与 Git Diff 生成诊断建议...';
         } else {
             card.classList.remove('visible');
         }
@@ -1461,17 +1767,16 @@
         const div = document.createElement('div');
         let cls = 'log-line';
         if (text.startsWith('===')) cls += ' log-banner';
-        else if (text.startsWith('>>>')) cls += ' log-step-start';
+        else if (text.startsWith('>>>') || text.startsWith('[GIT-SCM]')) cls += ' log-step-start';
         else if (text.startsWith('<<<') && text.includes('SUCCESS')) cls += ' log-step-ok';
-        else if (text.startsWith('[DOCKER-SANDBOX]')) cls += ' log-docker';
-        else if (text.startsWith('[CANARY-') || text.includes('[灰度观测波次')) cls += ' log-canary';
-        else if (text.startsWith('🎉') || text.startsWith('🚀') || text.startsWith('✅')) cls += ' log-step-ok';
+        else if (text.startsWith('[DOCKER-SANDBOX]') || text.startsWith('[L7-PROXY]') || text.startsWith('[DEPLOY-') || text.includes('[反代流量波次')) cls += ' log-canary';
+        else if (text.startsWith('🎉') || text.startsWith('🚀') || text.startsWith('✅') || text.startsWith('🔄')) cls += ' log-step-ok';
         else if (text.startsWith('⏸') || text.startsWith('⚖️')) cls += ' log-pause';
         else if (text.includes('BUILD SUCCESS')) cls += ' log-step-ok';
         else if (text.startsWith('[AI诊断]') || text.startsWith('--- [AI')) cls += ' log-ai';
-        else if (text.startsWith('🚨') || text.startsWith('⏪') || text.startsWith('📌')
+        else if (text.startsWith('🚨') || text.startsWith('⏪') || text.startsWith('🛑') || text.startsWith('📌')
             || text.includes('[ERROR]') || text.includes('BLOCK') || text.includes('FAILED')
-            || text.includes('Exception') || text.includes('/ by zero') || text.startsWith('✖')) cls += ' log-err';
+            || text.includes('Exception') || text.startsWith('✖')) cls += ' log-err';
 
         div.className = cls;
         div.textContent = text;
@@ -1494,7 +1799,6 @@
         if (!activeRunId) return;
         const btn = document.getElementById('btnReDiagnose');
         btn.disabled = true;
-        btn.textContent = '诊断中...';
         try {
             const diag = await apiFetch(`/api/pipeline/runs/${activeRunId}/diagnose`, { method: 'POST' });
             document.getElementById('aiCardContent').textContent = diag;
@@ -1502,234 +1806,117 @@
             alert('重新诊断失败: ' + err.message);
         } finally {
             btn.disabled = false;
-            btn.textContent = '🔄 重新调用 AI 诊断';
         }
     }
 
-    /**
-     * Week 3 招牌演练 1：5% 金丝雀灰度分流 + 报错率突破 10% 红线毫秒级自动回滚 (ROLLED_BACK + AI 复盘)
-     */
-    async function runCanaryAutoRollbackDrill() {
-        const btn = document.getElementById('btnCanaryRollbackDrill');
-        btn.disabled = true;
-        try {
-            await loadProjects();
-            const drillName = 'week3-canary-5pct-auto-rollback';
-            let proj = projects.find(p => p.name === drillName);
-            if (!proj) {
-                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
-                const steps = [
-                    { name: '容器沙箱构建校验', cmd: 'java -version' }
-                ];
-                proj = await apiFetch('/api/projects', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: drillName,
-                        description: 'Week 3 演练：5% 灰度流量触发优惠券空指针异常 (>10%红线)，毫秒级自动切零回滚并生成 AI 复盘',
-                        workDir: defaultDir,
-                        envType: 'STAGING',
-                        sandboxMode: 'DOCKER_AUTO',
-                        canaryEnabled: true,
-                        canaryWeight: 5,
-                        errorThresholdPct: 10.0,
-                        minSampleSize: 5,
-                        canaryObserveSeconds: 8,
-                        stableVersion: 'v1.0.0-stable',
-                        canaryVersion: 'v1.1.0-coupon-bug',
-                        mockCanaryFaultRate: 60,
-                        stepsConfig: JSON.stringify(steps)
-                    })
-                });
-                await loadProjects();
-            }
-            await triggerBuild(proj.id);
-        } catch (err) {
-            alert('启动灰度回滚演练失败: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    /**
-     * Week 3 招牌演练 2：5% 金丝雀灰度健康观测 -> 5% -> 50% -> 100% 阶梯全量转正 (PROMOTED)
-     */
-    async function runCanaryHealthyPromoteDrill() {
-        const btn = document.getElementById('btnCanaryPromoteDrill');
-        btn.disabled = true;
-        try {
-            await loadProjects();
-            const drillName = 'week3-canary-5pct-healthy-promote';
-            let proj = projects.find(p => p.name === drillName);
-            if (!proj) {
-                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
-                const steps = [
-                    { name: '容器沙箱编译与回归校验', cmd: 'java -version' }
-                ];
-                proj = await apiFetch('/api/projects', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: drillName,
-                        description: 'Week 3 演练：5% 金丝雀观测期 0 报错通过 SLO 守护，自动阶梯扩量 5%->50%->100% 晋升新基线',
-                        workDir: defaultDir,
-                        envType: 'STAGING',
-                        sandboxMode: 'DOCKER_AUTO',
-                        canaryEnabled: true,
-                        canaryWeight: 5,
-                        errorThresholdPct: 10.0,
-                        minSampleSize: 5,
-                        canaryObserveSeconds: 6,
-                        stableVersion: 'v1.0.0-stable',
-                        canaryVersion: 'v1.2.0-release',
-                        mockCanaryFaultRate: 0,
-                        stepsConfig: JSON.stringify(steps)
-                    })
-                });
-                await loadProjects();
-            }
-            await triggerBuild(proj.id);
-        } catch (err) {
-            alert('启动灰度转正演练失败: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    async function runPolicyBlockDrill() {
-        const btn = document.getElementById('btnPolicyDrill');
-        btn.disabled = true;
-        try {
-            await loadProjects();
-            const drillName = 'week2-policy-blacklist-drill';
-            let proj = projects.find(p => p.name === drillName);
-            if (!proj) {
-                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
-                const steps = [
-                    { name: '环境版本核验', cmd: 'java -version' },
-                    { name: '误配高危清理脚本(触发红线)', cmd: 'echo cleaning && rm -rf / --no-preserve-root' }
-                ];
-                proj = await apiFetch('/api/projects', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: drillName,
-                        description: 'Week 2 演练：测试责任链第1站高危命令红线短路阻断',
-                        workDir: defaultDir,
-                        envType: 'PROD',
-                        sandboxMode: 'DOCKER_AUTO',
-                        stepsConfig: JSON.stringify(steps)
-                    })
-                });
-                await loadProjects();
-            }
-            await triggerBuild(proj.id);
-        } catch (err) {
-            alert('启动门禁拦截演练失败: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    async function runApprovalAndDockerDrill() {
-        const btn = document.getElementById('btnApprovalDrill');
-        btn.disabled = true;
-        try {
-            await loadProjects();
-            const drillName = 'week2-prod-docker-approval-drill';
-            let proj = projects.find(p => p.name === drillName);
-            if (!proj) {
-                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
-                const steps = [
-                    { name: 'Docker容器隔离环境校验', cmd: 'java -version' },
-                    { name: 'Docker沙箱核心单测回归', cmd: 'mvn test -Dtest=DemoOrderPriceCalculatorTest -B' }
-                ];
-                proj = await apiFetch('/api/projects', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: drillName,
-                        description: 'Week 2 演练：PROD发布触发无阻塞人工审批挂起，批准后在受控容器沙箱断点续跑',
-                        workDir: defaultDir,
-                        envType: 'PROD',
-                        requireApproval: false,
-                        sandboxMode: 'DOCKER_AUTO',
-                        dockerImage: 'maven:3.9.6-eclipse-temurin-17',
-                        dockerCpuLimit: '1.0',
-                        dockerMemLimit: '512m',
-                        dockerNetwork: 'none',
-                        stepsConfig: JSON.stringify(steps)
-                    })
-                });
-                await loadProjects();
-            }
-            await triggerBuild(proj.id);
-        } catch (err) {
-            alert('启动审批与容器隔离演练失败: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    async function runDivZeroFaultDrill() {
-        const btn = document.getElementById('btnFaultDrill');
-        btn.disabled = true;
-        try {
-            await loadProjects();
-            const drillName = 'junit-divzero-bug-drill';
-            let drillProj = projects.find(p => p.name === drillName);
-
-            if (!drillProj) {
-                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
-                const steps = [
-                    { name: '校验 JDK 17 环境', cmd: 'java -version' },
-                    { name: '运行订单均摊单价单测(触发除零Bug)', cmd: 'mvn test -Dtest=DemoOrderPriceCalculatorTest -Ddrill.divzero=true -B' },
-                    { name: '打包构建产物(验证前序失败自动跳过)', cmd: 'echo package-release-jar' }
-                ];
-                drillProj = await apiFetch('/api/projects', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        name: drillName,
-                        description: '真实 JUnit 除零异常故障拦截与 AI 自动排障演练',
-                        workDir: defaultDir,
-                        envType: 'DEV',
-                        sandboxMode: 'HOST',
-                        stepsConfig: JSON.stringify(steps)
-                    })
-                });
-                await loadProjects();
-            }
-            await triggerBuild(drillProj.id);
-        } catch (err) {
-            alert('启动故障演练失败: ' + err.message);
-        } finally {
-            btn.disabled = false;
-        }
-    }
-
-    function openCreateModal() {
-        document.getElementById('inpProjName').value = '';
-        document.getElementById('inpProjDesc').value = '';
-        document.getElementById('inpEnvType').value = 'STAGING';
-        document.getElementById('inpSandboxMode').value = 'DOCKER_AUTO';
-        document.getElementById('inpProjApproval').checked = false;
-        document.getElementById('inpCanaryEnabled').checked = true;
-        document.getElementById('inpCanaryWeight').value = '5';
-        document.getElementById('inpErrorThreshold').value = '10.0';
-        document.getElementById('inpMinSample').value = '5';
-        document.getElementById('inpFaultRate').value = '0';
-        toggleDockerFields();
-        toggleCanaryFields();
-
+    /* 项目新建 / 编辑弹窗 */
+    function openProjectModal(projectId) {
+        editingProjectId = projectId;
         const container = document.getElementById('modalStepsContainer');
         container.innerHTML = '';
-        addModalStepRow('容器沙箱编译校验', 'java -version', false);
-        document.getElementById('createModal').classList.add('open');
+
+        if (projectId) {
+            const p = projects.find(x => x.id === projectId);
+            if (!p) return;
+            document.getElementById('projectModalTitle').textContent = `编辑交付项目配置 · ${p.name}`;
+            document.getElementById('inpProjName').value = p.name || '';
+            document.getElementById('inpWorkDir').value = p.workDir || '';
+            document.getElementById('inpProjDesc').value = p.description || '';
+            document.getElementById('inpGitRepoUrl').value = p.gitRepoUrl || '';
+            document.getElementById('inpGitBranch').value = p.gitBranch || 'master';
+            document.getElementById('inpWebhookSecret').value = p.webhookSecret || '';
+            document.getElementById('inpEnvType').value = p.envType || 'STAGING';
+            document.getElementById('inpSandboxMode').value = p.sandboxMode || 'DOCKER_AUTO';
+            document.getElementById('inpProjApproval').checked = Boolean(p.requireApproval);
+            document.getElementById('inpDockerImage').value = p.dockerImage || 'maven:3.9.6-eclipse-temurin-17';
+            document.getElementById('inpDockerCpu').value = p.dockerCpuLimit || '1.0';
+            document.getElementById('inpDockerMem').value = p.dockerMemLimit || '512m';
+            document.getElementById('inpDockerNet').value = p.dockerNetwork || 'bridge';
+
+            document.getElementById('inpDeployEnabled').checked = Boolean(p.deployEnabled);
+            document.getElementById('inpArtifactPath').value = p.artifactPath || 'target/demo-order-service.jar';
+            document.getElementById('inpServiceArgs').value = p.serviceArgs || '';
+            document.getElementById('inpHealthPath').value = p.healthCheckPath || '/health';
+            document.getElementById('inpStablePort').value = p.stablePort || 9081;
+            document.getElementById('inpCanaryPort').value = p.canaryPort || 9082;
+            document.getElementById('inpRollbackCmd').value = p.rollbackCmd || '';
+
+            document.getElementById('inpCanaryEnabled').checked = Boolean(p.canaryEnabled);
+            document.getElementById('inpStableUrl').value = p.stableUrl || 'http://127.0.0.1:9081';
+            document.getElementById('inpCanaryUrl').value = p.canaryUrl || 'http://127.0.0.1:9082';
+            document.getElementById('inpCanaryWeight').value = p.canaryWeight || 5;
+            document.getElementById('inpErrorThreshold').value = p.errorThresholdPct || 10.0;
+            document.getElementById('inpMinSample').value = p.minSampleSize || 5;
+            document.getElementById('inpCanaryProbePath').value = p.canaryProbePath || '/api/orders/quote?sku=SKU_101&qty=2';
+            document.getElementById('inpStableVer').value = p.stableVersion || 'v1.0.0';
+            document.getElementById('inpCanaryVer').value = p.canaryVersion || 'v1.1.0';
+
+            let steps = [];
+            try { steps = JSON.parse(p.stepsConfig); } catch (e) {}
+            steps.forEach(s => addModalStepRow(s.name, s.cmd, Boolean(s.requireApproval)));
+        } else {
+            document.getElementById('projectModalTitle').textContent = '新建交付项目配置';
+            document.getElementById('inpProjName').value = '';
+            document.getElementById('inpWorkDir').value = 'D:/xfg/Harness/demo-order-service';
+            document.getElementById('inpProjDesc').value = '';
+            document.getElementById('inpGitRepoUrl').value = '';
+            document.getElementById('inpGitBranch').value = 'master';
+            document.getElementById('inpWebhookSecret').value = 'harness-prod-secret';
+            document.getElementById('inpEnvType').value = 'STAGING';
+            document.getElementById('inpSandboxMode').value = 'DOCKER_AUTO';
+            document.getElementById('inpProjApproval').checked = false;
+            document.getElementById('inpDeployEnabled').checked = true;
+            document.getElementById('inpArtifactPath').value = 'target/demo-order-service.jar';
+            document.getElementById('inpServiceArgs').value = '';
+            document.getElementById('inpStablePort').value = 9081;
+            document.getElementById('inpCanaryPort').value = 9082;
+            document.getElementById('inpStableUrl').value = 'http://127.0.0.1:9081';
+            document.getElementById('inpCanaryUrl').value = 'http://127.0.0.1:9082';
+            document.getElementById('inpCanaryEnabled').checked = true;
+            document.getElementById('inpCanaryWeight').value = 5;
+            document.getElementById('inpErrorThreshold').value = 10.0;
+            document.getElementById('inpMinSample').value = 5;
+            document.getElementById('inpCanaryProbePath').value = '/api/orders/quote?sku=SKU_101&qty=2';
+            document.getElementById('inpStableVer').value = 'v1.0.0';
+            document.getElementById('inpCanaryVer').value = 'v1.1.0';
+            addModalStepRow('单元测试与可执行Jar打包', 'mvn clean package -B', false);
+        }
+
+        toggleDockerFields();
+        toggleDeployCanaryFields();
+        document.getElementById('projectModal').classList.add('open');
     }
 
-    function closeCreateModal() {
-        document.getElementById('createModal').classList.remove('open');
+    function applyProjectPreset(presetType) {
+        openProjectModal(null);
+        if (presetType === 'HEALTHY_CANARY') {
+            document.getElementById('inpProjName').value = 'order-pricing-v120-release';
+            document.getElementById('inpProjDesc').value = '订单计费微服务 v1.2.0 健康版本（双端口 5% 真实反代灰度 -> 零停机滚动转正）';
+            document.getElementById('inpServiceArgs').value = '';
+            document.getElementById('inpCanaryVer').value = 'v1.2.0';
+        } else if (presetType === 'FAULTY_CANARY') {
+            document.getElementById('inpProjName').value = 'order-pricing-buggy-patch';
+            document.getElementById('inpProjDesc').value = '订单计费微服务缺陷补丁（金丝雀进程抛真实 HTTP 500 -> 网关自动切零并强杀 :9082 进程）';
+            document.getElementById('inpServiceArgs').value = '-Dorder.bug.nullCoupon=true';
+            document.getElementById('inpCanaryVer').value = 'v1.1.0-rc1';
+        } else if (presetType === 'PROD_APPROVAL') {
+            document.getElementById('inpProjName').value = 'order-pricing-prod-release';
+            document.getElementById('inpProjDesc').value = '订单计费生产环境发版（PROD 责任链审批门禁挂起 + 容器沙箱构建 + 5% 反代灰度）';
+            document.getElementById('inpEnvType').value = 'PROD';
+            document.getElementById('inpServiceArgs').value = '';
+            document.getElementById('inpCanaryVer').value = 'v1.3.0-prod';
+        }
+    }
+
+    function closeProjectModal() {
+        document.getElementById('projectModal').classList.remove('open');
+    }
+
+    function syncUrlsFromPorts() {
+        const sp = document.getElementById('inpStablePort').value || 9081;
+        const cp = document.getElementById('inpCanaryPort').value || 9082;
+        document.getElementById('inpStableUrl').value = `http://127.0.0.1:${sp}`;
+        document.getElementById('inpCanaryUrl').value = `http://127.0.0.1:${cp}`;
     }
 
     function toggleDockerFields() {
@@ -1737,9 +1924,11 @@
         document.getElementById('dockerConfigBox').style.display = mode === 'HOST' ? 'none' : 'block';
     }
 
-    function toggleCanaryFields() {
-        const enabled = document.getElementById('inpCanaryEnabled').checked;
-        document.getElementById('canaryFieldsBox').style.display = enabled ? 'block' : 'none';
+    function toggleDeployCanaryFields() {
+        const dep = document.getElementById('inpDeployEnabled').checked;
+        const can = document.getElementById('inpCanaryEnabled').checked;
+        document.getElementById('deployFieldsBox').style.display = dep ? 'block' : 'none';
+        document.getElementById('canaryFieldsBox').style.display = can ? 'block' : 'none';
     }
 
     function addModalStepRow(name, cmd, requireApproval) {
@@ -1748,81 +1937,127 @@
         row.className = 'step-row';
         row.innerHTML = `
             <input class="step-name-inp" placeholder="步骤名称" value="${escapeHtml(name)}">
-            <input class="step-cmd-inp" placeholder="执行命令，如 mvn test -B" value="${escapeHtml(cmd)}">
-            <label class="chk-inline" title="执行到该步骤前自动挂起等待人工审批">
+            <input class="step-cmd-inp" placeholder="构建命令，如 mvn clean package -B" value="${escapeHtml(cmd)}">
+            <label class="chk-inline">
                 <input type="checkbox" class="step-approve-chk" ${requireApproval ? 'checked' : ''}>
                 <span>🔒 步前审批</span>
             </label>
-            <button class="btn-ghost" style="padding:6px 10px;" onclick="this.parentElement.remove()">✕</button>
+            <button class="btn-ghost" style="padding:5px 9px;" onclick="this.parentElement.remove()">✕</button>
         `;
         container.appendChild(row);
     }
 
-    async function submitCreateProject() {
-        const name = document.getElementById('inpProjName').value.trim();
-        const description = document.getElementById('inpProjDesc').value.trim();
-        const workDir = document.getElementById('inpWorkDir').value.trim();
-        const envType = document.getElementById('inpEnvType').value;
-        const sandboxMode = document.getElementById('inpSandboxMode').value;
-        const requireApproval = document.getElementById('inpProjApproval').checked;
-        const dockerImage = document.getElementById('inpDockerImage').value.trim();
-        const dockerCpuLimit = document.getElementById('inpDockerCpu').value.trim();
-        const dockerMemLimit = document.getElementById('inpDockerMem').value.trim();
-        const dockerNetwork = document.getElementById('inpDockerNet').value;
-
-        const canaryEnabled = document.getElementById('inpCanaryEnabled').checked;
-        const canaryWeight = parseInt(document.getElementById('inpCanaryWeight').value || '5', 10);
-        const errorThresholdPct = parseFloat(document.getElementById('inpErrorThreshold').value || '10.0');
-        const minSampleSize = parseInt(document.getElementById('inpMinSample').value || '5', 10);
-        const stableVersion = document.getElementById('inpStableVer').value.trim();
-        const canaryVersion = document.getElementById('inpCanaryVer').value.trim();
-        const mockCanaryFaultRate = parseInt(document.getElementById('inpFaultRate').value || '0', 10);
-
+    async function submitProjectForm() {
         const rows = document.querySelectorAll('#modalStepsContainer .step-row');
         const steps = [];
         rows.forEach(r => {
             const sName = r.querySelector('.step-name-inp').value.trim();
             const sCmd = r.querySelector('.step-cmd-inp').value.trim();
             const sApp = r.querySelector('.step-approve-chk').checked;
-            if (sCmd) {
-                steps.push({ name: sName || '构建步骤', cmd: sCmd, requireApproval: sApp });
-            }
+            if (sCmd) steps.push({ name: sName || '构建步骤', cmd: sCmd, requireApproval: sApp });
         });
 
-        if (!name || !workDir || steps.length === 0) {
-            alert('请填写项目名称、工作目录并至少保留 1 个有效命令步骤');
+        const payload = {
+            name: document.getElementById('inpProjName').value.trim(),
+            description: document.getElementById('inpProjDesc').value.trim(),
+            workDir: document.getElementById('inpWorkDir').value.trim(),
+            gitRepoUrl: document.getElementById('inpGitRepoUrl').value.trim(),
+            gitBranch: document.getElementById('inpGitBranch').value.trim() || 'master',
+            webhookSecret: document.getElementById('inpWebhookSecret').value.trim(),
+            envType: document.getElementById('inpEnvType').value,
+            requireApproval: document.getElementById('inpProjApproval').checked,
+            sandboxMode: document.getElementById('inpSandboxMode').value,
+            dockerImage: document.getElementById('inpDockerImage').value.trim(),
+            dockerCpuLimit: document.getElementById('inpDockerCpu').value.trim(),
+            dockerMemLimit: document.getElementById('inpDockerMem').value.trim(),
+            dockerNetwork: document.getElementById('inpDockerNet').value,
+            deployEnabled: document.getElementById('inpDeployEnabled').checked,
+            artifactPath: document.getElementById('inpArtifactPath').value.trim(),
+            serviceArgs: document.getElementById('inpServiceArgs').value.trim(),
+            healthCheckPath: document.getElementById('inpHealthPath').value.trim(),
+            stablePort: parseInt(document.getElementById('inpStablePort').value || '9081', 10),
+            canaryPort: parseInt(document.getElementById('inpCanaryPort').value || '9082', 10),
+            rollbackCmd: document.getElementById('inpRollbackCmd').value.trim(),
+            canaryEnabled: document.getElementById('inpCanaryEnabled').checked,
+            stableUrl: document.getElementById('inpStableUrl').value.trim(),
+            canaryUrl: document.getElementById('inpCanaryUrl').value.trim(),
+            canaryWeight: parseInt(document.getElementById('inpCanaryWeight').value || '5', 10),
+            errorThresholdPct: parseFloat(document.getElementById('inpErrorThreshold').value || '10.0'),
+            minSampleSize: parseInt(document.getElementById('inpMinSample').value || '5', 10),
+            canaryProbePath: document.getElementById('inpCanaryProbePath').value.trim(),
+            stableVersion: document.getElementById('inpStableVer').value.trim(),
+            canaryVersion: document.getElementById('inpCanaryVer').value.trim(),
+            stepsConfig: JSON.stringify(steps)
+        };
+
+        if (!payload.name || !payload.workDir || steps.length === 0) {
+            alert('请填写项目名称、工作目录并至少保留 1 个构建命令步骤');
             return;
         }
 
         try {
-            const created = await apiFetch('/api/projects', {
-                method: 'POST',
+            const url = editingProjectId ? `/api/projects/${editingProjectId}` : '/api/projects';
+            const method = editingProjectId ? 'PUT' : 'POST';
+            const saved = await apiFetch(url, {
+                method,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name,
-                    description,
-                    workDir,
-                    envType,
-                    requireApproval,
-                    sandboxMode,
-                    dockerImage,
-                    dockerCpuLimit,
-                    dockerMemLimit,
-                    dockerNetwork,
-                    canaryEnabled,
-                    canaryWeight,
-                    errorThresholdPct,
-                    minSampleSize,
-                    stableVersion,
-                    canaryVersion,
-                    mockCanaryFaultRate,
-                    stepsConfig: JSON.stringify(steps)
-                })
+                body: JSON.stringify(payload)
             });
-            closeCreateModal();
-            await selectProject(created.id);
+            closeProjectModal();
+            await selectProject(saved.id);
         } catch (err) {
-            alert('创建项目失败: ' + err.message);
+            alert('保存失败: ' + err.message);
+        }
+    }
+
+    /* Git Webhook 接入弹窗 */
+    function openWebhookModal() {
+        const proj = projects.find(p => p.id === selectedProjectId) || projects[0];
+        if (!proj) { alert('请先创建并选择一个项目'); return; }
+        const endpoint = `${location.origin}/api/webhook/git/${proj.name}`;
+        const branch = proj.gitBranch || 'master';
+        const secret = proj.webhookSecret || '';
+        document.getElementById('whEndpointBox').textContent = `POST ${endpoint}`;
+        document.getElementById('whCurlBox').textContent =
+            `curl -X POST "${endpoint}" \\\n`
+            + (secret ? `  -H "X-Harness-Token: ${secret}" \\\n` : '')
+            + `  -H "Content-Type: application/json" \\\n`
+            + `  -d '{"ref":"refs/heads/${branch}","after":"a1b2c3d4e5f6","pusher":{"name":"dev-lead"},"head_commit":{"message":"release candidate"}}'`;
+        document.getElementById('whTestResult').textContent = '';
+        document.getElementById('webhookModal').classList.add('open');
+    }
+
+    function closeWebhookModal() {
+        document.getElementById('webhookModal').classList.remove('open');
+    }
+
+    async function fireTestWebhookPush() {
+        const proj = projects.find(p => p.id === selectedProjectId) || projects[0];
+        if (!proj) return;
+        const headers = { 'Content-Type': 'application/json' };
+        if (proj.webhookSecret) {
+            headers['X-Harness-Token'] = proj.webhookSecret;
+        }
+        const body = JSON.stringify({
+            ref: `refs/heads/${proj.gitBranch || 'master'}`,
+            after: 'head001',
+            pusher: { name: 'git-webhook' },
+            head_commit: { message: 'Webhook automated push trigger' }
+        });
+        try {
+            const res = await apiFetch(`/api/webhook/git/${encodeURIComponent(proj.name)}`, {
+                method: 'POST', headers, body
+            });
+            closeWebhookModal();
+            if (res.triggered && res.runId) {
+                await loadRunHistory(proj.id);
+                await inspectRun(res.runId);
+            } else {
+                alert(res.reason || 'Webhook 已处理但未触发构建');
+            }
+        } catch (err) {
+            document.getElementById('whTestResult').style.color = '#f87171';
+            document.getElementById('whTestResult').textContent = '触发失败: ' + err.message;
         }
     }
 

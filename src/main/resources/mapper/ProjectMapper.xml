@@ -12,7 +12,7 @@
         stable_port, canary_port, stable_url, canary_url,
         health_check_path, canary_probe_path, rollback_cmd,
         canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
-        canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate,
+        canary_observe_seconds, stable_version, canary_version,
         create_time, update_time
     </sql>
 
@@ -26,7 +26,7 @@
             stable_port, canary_port, stable_url, canary_url,
             health_check_path, canary_probe_path, rollback_cmd,
             canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
-            canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate
+            canary_observe_seconds, stable_version, canary_version
         ) VALUES (
             #{name}, #{description}, #{workDir}, #{gitRepoUrl}, #{gitBranch}, #{webhookSecret}, #{stepsConfig},
             #{envType}, #{requireApproval}, #{sandboxMode}, #{dockerImage},
@@ -35,7 +35,7 @@
             #{stablePort}, #{canaryPort}, #{stableUrl}, #{canaryUrl},
             #{healthCheckPath}, #{canaryProbePath}, #{rollbackCmd},
             #{canaryEnabled}, #{canaryWeight}, #{errorThresholdPct}, #{minSampleSize},
-            #{canaryObserveSeconds}, #{stableVersion}, #{canaryVersion}, #{mockCanaryFaultRate}
+            #{canaryObserveSeconds}, #{stableVersion}, #{canaryVersion}
         )
     </insert>
 
@@ -91,7 +91,6 @@
             <if test="canaryObserveSeconds != null">canary_observe_seconds = #{canaryObserveSeconds},</if>
             <if test="stableVersion != null and stableVersion != ''">stable_version = #{stableVersion},</if>
             <if test="canaryVersion != null and canaryVersion != ''">canary_version = #{canaryVersion},</if>
-            <if test="mockCanaryFaultRate != null">mock_canary_fault_rate = #{mockCanaryFaultRate},</if>
         </set>
         WHERE id = #{id}
     </update>

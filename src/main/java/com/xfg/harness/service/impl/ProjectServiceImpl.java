@@ -167,6 +167,5 @@ public class ProjectServiceImpl implements ProjectService {
                 ? "v1.0.0" : req.getStableVersion().trim());
         target.setCanaryVersion((req.getCanaryVersion() == null || req.getCanaryVersion().isBlank())
                 ? "v1.1.0" : req.getCanaryVersion().trim());
-        target.setMockCanaryFaultRate(req.getMockCanaryFaultRate() != null ? req.getMockCanaryFaultRate() : 0);
     }
 }

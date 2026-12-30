@@ -49,7 +49,6 @@ public class ProjectSaveReq {
     private Integer canaryObserveSeconds;
     private String stableVersion;
     private String canaryVersion;
-    private Integer mockCanaryFaultRate;
 
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
@@ -143,7 +142,4 @@ public class ProjectSaveReq {
 
     public String getCanaryVersion() { return canaryVersion; }
     public void setCanaryVersion(String canaryVersion) { this.canaryVersion = canaryVersion; }
-
-    public Integer getMockCanaryFaultRate() { return mockCanaryFaultRate; }
-    public void setMockCanaryFaultRate(Integer mockCanaryFaultRate) { this.mockCanaryFaultRate = mockCanaryFaultRate; }
 }

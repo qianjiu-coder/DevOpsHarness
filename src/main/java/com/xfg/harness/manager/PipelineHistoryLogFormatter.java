@@ -112,23 +112,28 @@ public class PipelineHistoryLogFormatter {
         // 4. 还原 Week 3 Stage 2 金丝雀灰度分流与自动回滚审计摘要
         if (!forResumeSeed && canary != null) {
             lines.add("");
-            lines.add(String.format("--- [Stage 2] 金丝雀灰度分流与 SLO 守护记录 (灰度单 #%d | 状态: %s) ---",
+            lines.add(String.format("--- [Stage 2] 真七层 HTTP 反代灰度与双进程守护记录 (灰度单 #%d | 状态: %s) ---",
                     canary.getId(), canary.getStatus()));
-            lines.add(String.format("[CANARY-ROUTER] 版本对比: 基线=%s vs 金丝雀=%s | 初始分流=%d%% -> 终态权重=%d%%",
-                    canary.getStableVersion(), canary.getCanaryVersion(),
+            lines.add(String.format("[L7-PROXY] 上游拓扑: Stable=%s (PID=%s, %s) vs Canary=%s (PID=%s, %s) | 权重: %d%% -> %d%%",
+                    canary.getStableUrl() != null ? canary.getStableUrl() : "-",
+                    canary.getStablePid() != null ? canary.getStablePid() : "-",
+                    canary.getStableVersion(),
+                    canary.getCanaryUrl() != null ? canary.getCanaryUrl() : "-",
+                    canary.getCanaryPid() != null ? canary.getCanaryPid() : "-",
+                    canary.getCanaryVersion(),
                     canary.getInitialWeight(), canary.getCanaryWeight()));
-            lines.add(String.format("[CANARY-METRICS] 总观测请求=%d | Stable=%d (错误=%d) | Canary=%d (5xx错误=%d, 错误率=%.2f%%, 阈值=%.2f%%, 平均耗时=%dms)",
+            lines.add(String.format("[L7-METRICS] 真实转发总请求=%d | Stable=%d (5xx=%d) | Canary=%d (5xx=%d, 错误率=%.2f%%, 阈值=%.2f%%, 均耗=%dms)",
                     canary.getTotalRequests(), canary.getStableRequests(), canary.getStableErrors(),
                     canary.getCanaryRequests(), canary.getCanaryErrors(),
                     canary.getCanaryErrorRate(), canary.getErrorThresholdPct(), canary.getCanaryAvgLatencyMs()));
             if (CanaryStatus.ROLLED_BACK.equals(canary.getStatus())) {
-                lines.add("🚨 [SLO 熔断回滚原因] " + canary.getRollbackReason());
+                lines.add("🚨 [L7-PROXY 熔断原因] " + canary.getRollbackReason());
                 if (canary.getSampleErrorLog() != null) {
-                    lines.add("📌 [金丝雀异常堆栈] " + canary.getSampleErrorLog());
+                    lines.add("📌 [真实上游 5xx 响应采样] " + canary.getSampleErrorLog());
                 }
-                lines.add("⏪ [止血完成] Canary 流量权重已切回 0%，100% 线上流量由基线版本 [" + canary.getStableVersion() + "] 承接");
+                lines.add("⏪ [进程与流量止血] 网关权重已切回 0%，故障金丝雀进程已终止，100% 流量由基线 [" + canary.getStableUrl() + "] 承接");
             } else if (CanaryStatus.PROMOTED.equals(canary.getStatus())) {
-                lines.add("🎉 [全量转正完成] 灰度观测期 SLO 指标达标，流量已 100% 切换并晋升新基线 [" + canary.getCanaryVersion() + "]");
+                lines.add("🎉 [零停机滚动转正完成] 灰度期真实 HTTP SLO 达标，基线端口已滚动升级至新版本 [" + canary.getCanaryVersion() + "]");
             }
         }
 

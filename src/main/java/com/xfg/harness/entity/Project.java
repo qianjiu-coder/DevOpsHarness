@@ -51,8 +51,6 @@ public class Project {
     private Integer canaryObserveSeconds;
     private String stableVersion;
     private String canaryVersion;
-    /** 兼容过渡字段（Step 4 切换为真 HTTP 反代后移除引用） */
-    private Integer mockCanaryFaultRate;
 
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
@@ -152,9 +150,6 @@ public class Project {
 
     public String getCanaryVersion() { return canaryVersion; }
     public void setCanaryVersion(String canaryVersion) { this.canaryVersion = canaryVersion; }
-
-    public Integer getMockCanaryFaultRate() { return mockCanaryFaultRate; }
-    public void setMockCanaryFaultRate(Integer mockCanaryFaultRate) { this.mockCanaryFaultRate = mockCanaryFaultRate; }
 
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
