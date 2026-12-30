@@ -3,7 +3,9 @@ package com.xfg.harness.manager;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xfg.harness.common.ApprovalStatus;
+import com.xfg.harness.common.CanaryStatus;
 import com.xfg.harness.common.PipelineStatus;
+import com.xfg.harness.entity.CanaryRelease;
 import com.xfg.harness.entity.PipelineApproval;
 import com.xfg.harness.entity.PipelineRun;
 import com.xfg.harness.entity.PipelineStep;
@@ -16,11 +18,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 流水线持久化历史日志拼装器
- *
- * 用于在两个场景下从 MySQL 完整还原控制台轨迹：
- * 1. 用户查看已结束或正处于 WAITING_APPROVAL 挂起态的运行记录；
- * 2. 审批通过唤醒断点续跑时，将挂起前的责任链门禁审计、已完成步骤日志及审批记录衔接至新实时流。
+ * 流水线持久化历史日志拼装器 (Week 3 扩展 Stage 2 金丝雀灰度分流与自动回滚审计回放)
  */
 @Component
 public class PipelineHistoryLogFormatter {
@@ -35,6 +33,15 @@ public class PipelineHistoryLogFormatter {
                                           Project project,
                                           List<PipelineStep> steps,
                                           List<PipelineApproval> approvals,
+                                          boolean forResumeSeed) {
+        return buildHistoryLines(run, project, steps, approvals, null, forResumeSeed);
+    }
+
+    public List<String> buildHistoryLines(PipelineRun run,
+                                          Project project,
+                                          List<PipelineStep> steps,
+                                          List<PipelineApproval> approvals,
+                                          CanaryRelease canary,
                                           boolean forResumeSeed) {
         List<String> lines = new ArrayList<>();
         String projName = project != null ? project.getName() : ("Project-" + run.getProjectId());
@@ -68,10 +75,10 @@ public class PipelineHistoryLogFormatter {
             }
         }
 
-        // 2. 还原前置策略门禁审批记录 (POLICY_GATE)
+        // 2. 还原前置策略门禁审批记录
         appendApprovalsForGate(lines, approvals, ApprovalStatus.GATE_POLICY, null);
 
-        // 3. 还原已执行/进行中步骤日志及步骤级审批卡点记录 (STEP_GATE)
+        // 3. 还原构建步骤日志与步骤级卡点记录
         if (steps != null) {
             for (PipelineStep step : steps) {
                 appendApprovalsForGate(lines, approvals, ApprovalStatus.GATE_STEP, step.getStepOrder());
@@ -91,6 +98,29 @@ public class PipelineHistoryLogFormatter {
             }
         }
 
+        // 4. 还原 Week 3 Stage 2 金丝雀灰度分流与自动回滚审计摘要
+        if (!forResumeSeed && canary != null) {
+            lines.add("");
+            lines.add(String.format("--- [Stage 2] 金丝雀灰度分流与 SLO 守护记录 (灰度单 #%d | 状态: %s) ---",
+                    canary.getId(), canary.getStatus()));
+            lines.add(String.format("[CANARY-ROUTER] 版本对比: 基线=%s vs 金丝雀=%s | 初始分流=%d%% -> 终态权重=%d%%",
+                    canary.getStableVersion(), canary.getCanaryVersion(),
+                    canary.getInitialWeight(), canary.getCanaryWeight()));
+            lines.add(String.format("[CANARY-METRICS] 总观测请求=%d | Stable=%d (错误=%d) | Canary=%d (5xx错误=%d, 错误率=%.2f%%, 阈值=%.2f%%, 平均耗时=%dms)",
+                    canary.getTotalRequests(), canary.getStableRequests(), canary.getStableErrors(),
+                    canary.getCanaryRequests(), canary.getCanaryErrors(),
+                    canary.getCanaryErrorRate(), canary.getErrorThresholdPct(), canary.getCanaryAvgLatencyMs()));
+            if (CanaryStatus.ROLLED_BACK.equals(canary.getStatus())) {
+                lines.add("🚨 [SLO 熔断回滚原因] " + canary.getRollbackReason());
+                if (canary.getSampleErrorLog() != null) {
+                    lines.add("📌 [金丝雀异常堆栈] " + canary.getSampleErrorLog());
+                }
+                lines.add("⏪ [止血完成] Canary 流量权重已切回 0%，100% 线上流量由基线版本 [" + canary.getStableVersion() + "] 承接");
+            } else if (CanaryStatus.PROMOTED.equals(canary.getStatus())) {
+                lines.add("🎉 [全量转正完成] 灰度观测期 SLO 指标达标，流量已 100% 切换并晋升新基线 [" + canary.getCanaryVersion() + "]");
+            }
+        }
+
         if (!forResumeSeed) {
             if (run.getErrorSummary() != null && !run.getErrorSummary().isBlank()
                     && (PipelineStatus.BLOCKED.equals(run.getStatus())
@@ -100,7 +130,7 @@ public class PipelineHistoryLogFormatter {
             }
             if (run.getAiDiagnosis() != null && !run.getAiDiagnosis().isBlank()) {
                 lines.add("");
-                lines.add("--- [AI 智能排障与治理报告] ---");
+                lines.add("--- [AI 智能排障与灰度复盘报告] ---");
                 for (String diagLine : run.getAiDiagnosis().split("\r?\n")) {
                     lines.add("[AI诊断] " + diagLine);
                 }

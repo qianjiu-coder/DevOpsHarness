@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 项目配置业务实现类 (Week 2 扩展环境等级、强制审批与 Docker 容器沙箱配额默认值标准化)
+ * 项目配置业务实现类 (Week 3 扩展金丝雀灰度权重、SLO 阈值与版本基线规范化校验)
  */
 @Service
 public class ProjectServiceImpl implements ProjectService {
@@ -101,5 +101,40 @@ public class ProjectServiceImpl implements ProjectService {
             throw new IllegalArgumentException("不支持的容器网络隔离模式: " + net + "（仅支持 bridge / none）");
         }
         target.setDockerNetwork(net);
+
+        // Week 3 金丝雀灰度策略字段规范化
+        target.setCanaryEnabled(Boolean.TRUE.equals(req.getCanaryEnabled()));
+
+        int weight = req.getCanaryWeight() != null ? req.getCanaryWeight() : 5;
+        if (weight < 1 || weight > 100) {
+            throw new IllegalArgumentException("灰度分流比例 canaryWeight 必须在 1~100 之间");
+        }
+        target.setCanaryWeight(weight);
+
+        double threshold = req.getErrorThresholdPct() != null ? req.getErrorThresholdPct() : 10.0;
+        if (threshold <= 0.0 || threshold > 100.0) {
+            throw new IllegalArgumentException("报错率熔断红线 errorThresholdPct 必须在 (0, 100] 之间");
+        }
+        target.setErrorThresholdPct(threshold);
+
+        int minSample = req.getMinSampleSize() != null ? req.getMinSampleSize() : 5;
+        if (minSample < 1) {
+            throw new IllegalArgumentException("最小置信样本数 minSampleSize 必须 >= 1");
+        }
+        target.setMinSampleSize(minSample);
+
+        int observeSec = req.getCanaryObserveSeconds() != null ? req.getCanaryObserveSeconds() : 8;
+        target.setCanaryObserveSeconds(Math.max(3, Math.min(observeSec, 300)));
+
+        String stableVer = (req.getStableVersion() == null || req.getStableVersion().isBlank())
+                ? "v1.0.0-stable" : req.getStableVersion().trim();
+        target.setStableVersion(stableVer);
+
+        String canaryVer = (req.getCanaryVersion() == null || req.getCanaryVersion().isBlank())
+                ? "v1.1.0-canary" : req.getCanaryVersion().trim();
+        target.setCanaryVersion(canaryVer);
+
+        int faultRate = req.getMockCanaryFaultRate() != null ? req.getMockCanaryFaultRate() : 0;
+        target.setMockCanaryFaultRate(Math.max(0, Math.min(faultRate, 100)));
     }
 }

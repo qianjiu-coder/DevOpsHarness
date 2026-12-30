@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MiniHarness · AI 辅助软件交付、策略门禁与容器沙箱控制台</title>
+    <title>MiniHarness · AI 辅助软件交付、策略门禁与 5% 金丝雀自动回滚平台</title>
     <style>
         :root {
             --bg-body: #0b0f19;
@@ -38,34 +38,35 @@
             min-height: 58px;
             background: var(--bg-panel);
             border-bottom: 1px solid var(--border);
-            padding: 8px 20px;
+            padding: 8px 18px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
             flex-shrink: 0;
         }
         .brand {
             display: flex;
             align-items: center;
-            gap: 10px;
-            font-size: 16.5px;
+            gap: 9px;
+            font-size: 16px;
             font-weight: 700;
             letter-spacing: 0.3px;
+            flex-wrap: wrap;
         }
         .brand-badge {
             font-size: 11px;
             padding: 2px 9px;
             border-radius: 999px;
-            background: rgba(59, 130, 246, 0.18);
-            color: #60a5fa;
-            border: 1px solid rgba(59, 130, 246, 0.35);
-            font-weight: 500;
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.38);
+            font-weight: 600;
         }
         .docker-probe-pill {
-            font-size: 11.5px;
-            padding: 3px 10px;
+            font-size: 11px;
+            padding: 2px 9px;
             border-radius: 999px;
             cursor: pointer;
             border: 1px solid rgba(6, 182, 212, 0.4);
@@ -80,7 +81,7 @@
         }
         .header-actions {
             display: flex;
-            gap: 8px;
+            gap: 7px;
             flex-wrap: wrap;
             align-items: center;
         }
@@ -89,8 +90,8 @@
             cursor: pointer;
             border: none;
             border-radius: 7px;
-            padding: 7px 12px;
-            font-size: 12.5px;
+            padding: 6px 11px;
+            font-size: 12px;
             font-weight: 600;
             transition: all 0.16s ease;
             display: inline-flex;
@@ -105,20 +106,28 @@
         .btn-success:hover:not(:disabled) { background: #059669; }
         .btn-danger { background: var(--danger); }
         .btn-danger:hover:not(:disabled) { background: #dc2626; }
-        .btn-drill-policy {
-            background: linear-gradient(135deg, #7c3aed, #dc2626);
-            box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
+        .btn-drill-rollback {
+            background: linear-gradient(135deg, #e11d48, #ea580c);
+            box-shadow: 0 0 13px rgba(225, 29, 72, 0.32);
+        }
+        .btn-drill-canary-ok {
+            background: linear-gradient(135deg, #059669, #0284c7);
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
         }
         .btn-drill-approval {
             background: linear-gradient(135deg, #0891b2, #2563eb);
-            box-shadow: 0 0 12px rgba(6, 182, 212, 0.25);
+        }
+        .btn-drill-policy {
+            background: linear-gradient(135deg, #7c3aed, #dc2626);
         }
         .btn-drill {
             background: linear-gradient(135deg, #d97706, #ef4444);
         }
         .btn-drill:hover:not(:disabled),
         .btn-drill-policy:hover:not(:disabled),
-        .btn-drill-approval:hover:not(:disabled) { filter: brightness(1.09); }
+        .btn-drill-approval:hover:not(:disabled),
+        .btn-drill-rollback:hover:not(:disabled),
+        .btn-drill-canary-ok:hover:not(:disabled) { filter: brightness(1.09); }
         .btn-ghost {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -129,7 +138,7 @@
         .workspace {
             flex: 1;
             display: grid;
-            grid-template-columns: 340px 1fr;
+            grid-template-columns: 335px 1fr;
             overflow: hidden;
         }
 
@@ -196,6 +205,7 @@
         .mini-tag.env-STAGING { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
         .mini-tag.env-DEV { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
         .mini-tag.docker { background: rgba(6, 182, 212, 0.15); color: #67e8f9; border-color: rgba(6, 182, 212, 0.35); }
+        .mini-tag.canary { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.38); }
 
         .project-dir {
             font-size: 11px;
@@ -249,11 +259,18 @@
             gap: 4px;
             white-space: nowrap;
         }
-        .badge-SUCCESS, .badge-PASS, .badge-APPROVED {
+        .badge-SUCCESS, .badge-PASS, .badge-APPROVED, .badge-PROMOTED {
             background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.38);
         }
         .badge-FAILED, .badge-BLOCKED, .badge-BLOCK {
             background: rgba(239, 68, 68, 0.17); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.42);
+        }
+        .badge-ROLLED_BACK {
+            background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.55);
+        }
+        .badge-CANARY_RUNNING {
+            background: rgba(6, 182, 212, 0.2); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.5);
+            animation: pulse 1.3s infinite;
         }
         .badge-REJECTED, .badge-EXPIRED {
             background: rgba(244, 63, 94, 0.14); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.35);
@@ -275,14 +292,14 @@
 
         @keyframes pulse {
             0%, 100% { opacity: 1; }
-            50% { opacity: 0.58; }
+            50% { opacity: 0.56; }
         }
 
         .main-stage {
             display: flex;
             flex-direction: column;
-            padding: 14px 18px;
-            gap: 11px;
+            padding: 13px 18px;
+            gap: 10px;
             overflow-y: auto;
         }
 
@@ -290,7 +307,7 @@
             background: var(--bg-panel);
             border: 1px solid var(--border);
             border-radius: 10px;
-            padding: 12px 15px;
+            padding: 11px 15px;
             flex-shrink: 0;
         }
         .run-header-top {
@@ -298,15 +315,14 @@
             justify-content: space-between;
             align-items: center;
             gap: 10px;
-            margin-bottom: 9px;
+            margin-bottom: 8px;
             flex-wrap: wrap;
         }
         .run-title { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .run-stats { font-size: 12px; color: var(--text-muted); }
 
-        /* 责任链策略门禁审计轨 */
         .policy-bar-wrap {
-            margin-bottom: 9px;
+            margin-bottom: 8px;
             padding: 7px 10px;
             background: rgba(15, 23, 42, 0.72);
             border: 1px solid rgba(56, 189, 248, 0.2);
@@ -317,7 +333,7 @@
         .policy-bar-label {
             font-size: 11px;
             color: #94a3b8;
-            margin-bottom: 6px;
+            margin-bottom: 5px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -333,18 +349,17 @@
             background: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: 6px;
-            padding: 4px 9px;
-            font-size: 11.5px;
+            padding: 4px 8px;
+            font-size: 11px;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             flex-shrink: 0;
         }
         .policy-node.PASS { border-color: rgba(16, 185, 129, 0.4); }
         .policy-node.REQUIRE_APPROVAL { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.08); }
         .policy-node.BLOCK { border-color: rgba(239, 68, 68, 0.65); background: rgba(239, 68, 68, 0.1); }
 
-        /* 横向步骤流水线进度条 */
         .steps-bar {
             display: flex;
             align-items: center;
@@ -356,11 +371,11 @@
             background: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 7px 11px;
-            min-width: 185px;
+            padding: 6px 11px;
+            min-width: 180px;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 3px;
             flex-shrink: 0;
         }
         .step-pill.SUCCESS { border-color: rgba(16, 185, 129, 0.45); }
@@ -368,15 +383,133 @@
         .step-pill.RUNNING { border-color: var(--accent); }
         .step-pill.WAITING_APPROVAL { border-color: var(--warning); background: rgba(245, 158, 11, 0.08); }
         .step-pill-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; gap: 8px; }
-        .step-pill-cmd { font-family: Consolas, monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+        .step-pill-cmd { font-family: Consolas, monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 215px; }
         .step-arrow { color: var(--text-muted); font-size: 13px; flex-shrink: 0; }
+
+        /* Week 3 核心新增：金丝雀 5% 灰度分流与自动回滚实时监控大盘 */
+        .canary-card {
+            background: linear-gradient(180deg, rgba(6, 182, 212, 0.11), rgba(19, 26, 42, 0.96));
+            border: 1px solid rgba(6, 182, 212, 0.45);
+            border-radius: 10px;
+            padding: 12px 15px;
+            display: none;
+            flex-shrink: 0;
+        }
+        .canary-card.visible { display: block; }
+        .canary-card.rolled-back {
+            background: linear-gradient(180deg, rgba(249, 115, 22, 0.14), rgba(19, 26, 42, 0.97));
+            border-color: rgba(249, 115, 22, 0.58);
+        }
+        .canary-card.promoted {
+            background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), rgba(19, 26, 42, 0.96));
+            border-color: rgba(16, 185, 129, 0.48);
+        }
+        .canary-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .canary-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #67e8f9;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .canary-card.rolled-back .canary-title { color: #fdba74; }
+        .canary-card.promoted .canary-title { color: #6ee7b7; }
+
+        .traffic-bar-container {
+            margin-bottom: 9px;
+        }
+        .traffic-bar-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11.5px;
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+        .traffic-split-track {
+            height: 12px;
+            border-radius: 999px;
+            overflow: hidden;
+            display: flex;
+            background: #0f172a;
+            border: 1px solid var(--border);
+        }
+        .traffic-seg-stable {
+            background: linear-gradient(90deg, #2563eb, #10b981);
+            transition: width 0.35s ease;
+        }
+        .traffic-seg-canary {
+            background: linear-gradient(90deg, #f59e0b, #ec4899);
+            transition: width 0.35s ease;
+        }
+
+        .canary-metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .metric-box {
+            background: rgba(11, 15, 25, 0.65);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 7px 10px;
+        }
+        .metric-label { font-size: 11px; color: var(--text-muted); }
+        .metric-val { font-size: 14.5px; font-weight: 700; margin-top: 2px; }
+        .metric-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
+        .metric-val.breach { color: #f87171; }
+        .metric-val.safe { color: #34d399; }
+
+        .canary-rollback-banner {
+            font-size: 12px;
+            padding: 7px 10px;
+            border-radius: 7px;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.38);
+            color: #fecaca;
+            margin-bottom: 8px;
+            line-height: 1.5;
+            display: none;
+        }
+        .canary-rollback-banner.visible { display: block; }
+
+        .canary-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding-top: 6px;
+            border-top: 1px dashed rgba(148, 163, 184, 0.2);
+        }
+        .gateway-tester {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            font-size: 11.5px;
+        }
+        .gateway-tester input[type="text"] {
+            width: 115px;
+            padding: 4px 8px;
+            font-size: 11.5px;
+        }
 
         /* 人工审批挂起工作台卡片 */
         .approval-card {
             background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(19, 26, 42, 0.96));
             border: 1px solid rgba(245, 158, 11, 0.52);
             border-radius: 10px;
-            padding: 12px 15px;
+            padding: 11px 15px;
             display: none;
             flex-shrink: 0;
         }
@@ -389,12 +522,12 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 8px;
+            margin-bottom: 7px;
             gap: 8px;
             flex-wrap: wrap;
         }
         .approval-title {
-            font-size: 13.5px;
+            font-size: 13px;
             font-weight: 700;
             color: #fbbf24;
             display: flex;
@@ -402,14 +535,14 @@
             gap: 8px;
         }
         .approval-reason {
-            font-size: 12.5px;
+            font-size: 12px;
             color: #fde68a;
-            margin-bottom: 9px;
+            margin-bottom: 8px;
             line-height: 1.5;
         }
         .approval-form {
             display: grid;
-            grid-template-columns: 170px 1fr auto auto;
+            grid-template-columns: 160px 1fr auto auto;
             gap: 8px;
             align-items: center;
         }
@@ -421,7 +554,6 @@
             gap: 4px;
         }
 
-        /* 黑色实时滚动终端 */
         .terminal-box {
             flex: 1;
             background: var(--bg-terminal);
@@ -430,10 +562,10 @@
             display: flex;
             flex-direction: column;
             overflow: hidden;
-            min-height: 210px;
+            min-height: 185px;
         }
         .terminal-bar {
-            height: 34px;
+            height: 33px;
             background: #101624;
             border-bottom: 1px solid var(--border);
             padding: 0 14px;
@@ -452,30 +584,30 @@
 
         .terminal-body {
             flex: 1;
-            padding: 11px 15px;
+            padding: 10px 14px;
             overflow-y: auto;
             font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
-            font-size: 12.5px;
-            line-height: 1.6;
+            font-size: 12.3px;
+            line-height: 1.58;
             white-space: pre-wrap;
             word-break: break-all;
         }
         .log-line { margin-bottom: 1px; }
         .log-banner { color: #a78bfa; font-weight: 700; }
-        .log-step-start { color: #38bdf8; font-weight: 600; margin-top: 5px; }
+        .log-step-start { color: #38bdf8; font-weight: 600; margin-top: 4px; }
         .log-step-ok { color: #34d399; font-weight: 600; }
         .log-docker { color: #22d3ee; }
+        .log-canary { color: #67e8f9; }
         .log-pause { color: #fbbf24; font-weight: 600; }
         .log-err { color: #f87171; }
         .log-ai { color: #fbbf24; }
 
-        /* 底部 AI 智能排障卡片 */
         .ai-card {
             background: linear-gradient(180deg, rgba(139, 92, 246, 0.12), rgba(19, 26, 42, 0.96));
             border: 1px solid rgba(139, 92, 246, 0.45);
             border-radius: 10px;
-            padding: 12px 15px;
-            max-height: 185px;
+            padding: 11px 15px;
+            max-height: 175px;
             overflow-y: auto;
             display: none;
             flex-shrink: 0;
@@ -485,7 +617,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 7px;
+            margin-bottom: 6px;
         }
         .ai-card-title {
             font-size: 13px;
@@ -497,12 +629,11 @@
         }
         .ai-card-content {
             font-size: 12.5px;
-            line-height: 1.65;
+            line-height: 1.62;
             color: #f1f5f9;
             white-space: pre-wrap;
         }
 
-        /* 新建项目弹窗 */
         .modal-mask {
             position: fixed;
             inset: 0;
@@ -517,15 +648,16 @@
             background: var(--bg-panel);
             border: 1px solid var(--border);
             border-radius: 12px;
-            width: 650px;
+            width: 680px;
             max-width: 95vw;
-            max-height: 90vh;
+            max-height: 92vh;
             overflow-y: auto;
             padding: 20px;
         }
-        .modal h3 { margin-bottom: 14px; font-size: 16px; }
-        .form-group { margin-bottom: 11px; }
+        .modal h3 { margin-bottom: 13px; font-size: 16px; }
+        .form-group { margin-bottom: 10px; }
         .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
         .form-row-4 { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; }
         .form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
         input, textarea, select {
@@ -547,14 +679,21 @@
         .chk-inline {
             display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: 5px;
             font-size: 12px;
             color: #cbd5e1;
             white-space: nowrap;
             cursor: pointer;
         }
         .chk-inline input { width: auto; }
-        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px; }
+        .canary-cfg-panel {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            background: rgba(16, 185, 129, 0.06);
+            margin-bottom: 10px;
+        }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
     </style>
 </head>
 <body>
@@ -562,22 +701,28 @@
 <header>
     <div class="brand">
         <span>🚀 MiniHarness</span>
-        <span class="brand-badge">Week 2 · 责任链门禁 + 人工审批挂起 + Docker 容器隔离</span>
+        <span class="brand-badge">Week 3 全闭环 · 策略门禁 + 审批沙箱 + 5%灰度自动回滚</span>
         <span class="docker-probe-pill" id="dockerStatusPill" onclick="loadDockerProbe(true)" title="点击重新探测本机 Docker Engine">
             🐳 Docker 探测中...
         </span>
     </div>
     <div class="header-actions">
-        <button class="btn-drill-policy" id="btnPolicyDrill" onclick="runPolicyBlockDrill()">
-            🛡️ 演练1【责任链高危门禁拦截】
+        <button class="btn-drill-rollback" id="btnCanaryRollbackDrill" onclick="runCanaryAutoRollbackDrill()">
+            🚨 演练1【5%灰度报错超标自动回滚】
+        </button>
+        <button class="btn-drill-canary-ok" id="btnCanaryPromoteDrill" onclick="runCanaryHealthyPromoteDrill()">
+            🐤 演练2【5%灰度健康全量转正】
         </button>
         <button class="btn-drill-approval" id="btnApprovalDrill" onclick="runApprovalAndDockerDrill()">
-            ⏸️ 演练2【PROD审批挂起 + Docker隔离】
+            ⏸️ 演练3【PROD审批 + Docker隔离】
+        </button>
+        <button class="btn-drill-policy" id="btnPolicyDrill" onclick="runPolicyBlockDrill()">
+            🛡️ 演练4【高危门禁拦截】
         </button>
         <button class="btn-drill" id="btnFaultDrill" onclick="runDivZeroFaultDrill()">
-            🧪 演练3【除零Bug + AI排障】
+            🧪 演练5【除零Bug排障】
         </button>
-        <button class="btn-ghost" onclick="openCreateModal()">+ 新建交付项目</button>
+        <button class="btn-ghost" onclick="openCreateModal()">+ 新建项目</button>
     </div>
 </header>
 
@@ -591,7 +736,7 @@
         <div class="project-list" id="projectList"></div>
 
         <div class="section-title">
-            <span>构建与发布运行历史</span>
+            <span>构建与灰度发布历史</span>
             <span id="currentProjLabel">未选择</span>
         </div>
         <div class="run-list" id="runList"></div>
@@ -602,28 +747,28 @@
         <div class="run-header-card">
             <div class="run-header-top">
                 <div class="run-title">
-                    <span id="stageRunTitle">请选择左侧项目点击「构建」，或体验右上角一键演练</span>
+                    <span id="stageRunTitle">请选择左侧项目点击「构建」，或体验顶部一键演练</span>
                     <span id="stageStatusBadge"></span>
                 </div>
                 <div class="run-stats" id="stageRunStats"></div>
             </div>
 
-            <!-- Week 2 新增：责任链发布策略门禁审计轨 -->
+            <!-- Stage 0: 责任链策略门禁审计轨 -->
             <div class="policy-bar-wrap" id="policyBarWrap">
                 <div class="policy-bar-label">
-                    <span>🛡️ Stage 0 · 责任链发布策略门禁审计链 (Chain of Responsibility)</span>
+                    <span>🛡️ Stage 0 · 责任链发布策略门禁审计链 (含灰度配额与SLO红线预检)</span>
                     <span id="policyFinalLabel"></span>
                 </div>
                 <div class="policy-chain-row" id="policyChainRow"></div>
             </div>
 
-            <!-- 步骤进度条 -->
+            <!-- Stage 1: 构建与沙箱步骤进度条 -->
             <div class="steps-bar" id="stepsBar">
                 <div style="font-size:12.5px;color:var(--text-muted);">等待触发构建步骤...</div>
             </div>
         </div>
 
-        <!-- Week 2 新增：人工审批挂起工作台与审计历史卡片 -->
+        <!-- Week 2: 人工审批挂起工作台卡片 -->
         <div class="approval-card" id="approvalCard">
             <div class="approval-header">
                 <div class="approval-title" id="approvalCardTitle">🛑 人工审批挂起工作台（无阻塞持久化挂起 · 零工作线程占用）</div>
@@ -639,26 +784,84 @@
             <div class="approval-history-list" id="approvalHistoryList"></div>
         </div>
 
+        <!-- Week 3 核心新增：Stage 2 金丝雀 5% 灰度分流与 SLO 自动回滚大盘 -->
+        <div class="canary-card" id="canaryCard">
+            <div class="canary-top">
+                <div class="canary-title" id="canaryCardTitle">🐤 Stage 2 · 金丝雀灰度分流与 SLO 熔断守护大盘</div>
+                <div id="canaryActionBtns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            </div>
+
+            <div class="traffic-bar-container">
+                <div class="traffic-bar-labels">
+                    <span id="lblStableWeight" style="color:#34d399;">Stable 基线: 95%</span>
+                    <span id="lblCanaryWeight" style="color:#fbbf24;">Canary 金丝雀: 5%</span>
+                </div>
+                <div class="traffic-split-track">
+                    <div class="traffic-seg-stable" id="barSegStable" style="width:95%;"></div>
+                    <div class="traffic-seg-canary" id="barSegCanary" style="width:5%;"></div>
+                </div>
+            </div>
+
+            <div class="canary-metrics-grid">
+                <div class="metric-box">
+                    <div class="metric-label">总观测请求 (CRC32分桶)</div>
+                    <div class="metric-val" id="mTotalReq">0</div>
+                    <div class="metric-sub" id="mSplitDetail">Stable 0 / Canary 0</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-label">基线稳定版 (95% 保护区)</div>
+                    <div class="metric-val safe" id="mStableHealth">100% OK</div>
+                    <div class="metric-sub" id="mStableSub">0 报错 · 用户零感知</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-label">金丝雀 5xx 错误率 vs 红线</div>
+                    <div class="metric-val" id="mCanaryErrRate">0.00%</div>
+                    <div class="metric-sub" id="mThresholdSub">熔断阈值: 10.0% (最小样本 5)</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-label">金丝雀平均响应延迟</div>
+                    <div class="metric-val" id="mCanaryLatency">0 ms</div>
+                    <div class="metric-sub" id="mInitialWeightSub">初始放量权重: 5%</div>
+                </div>
+            </div>
+
+            <div class="canary-rollback-banner" id="canaryRollbackBanner"></div>
+
+            <div class="canary-toolbar">
+                <div class="gateway-tester">
+                    <span style="color:var(--text-muted);">网关一致性哈希粘性路由实测:</span>
+                    <input type="text" id="inpTestUserId" value="user_88" placeholder="输入 userId">
+                    <label class="chk-inline" title="模拟内部 QA 携带 X-Canary-Tag: always 请求头">
+                        <input type="checkbox" id="chkForceHeader">
+                        <span>染色头 X-Canary-Tag</span>
+                    </label>
+                    <button class="btn-ghost" style="padding:4px 9px;font-size:11.5px;" onclick="testSingleGatewayRoute()">
+                        🎯 单次网关路由探测
+                    </button>
+                </div>
+                <span id="gatewayTestOutput" style="font-size:11.5px;color:#67e8f9;font-family:Consolas,monospace;"></span>
+            </div>
+        </div>
+
         <div class="terminal-box">
             <div class="terminal-bar">
                 <div class="mac-dots">
                     <span class="dot dot-r"></span>
                     <span class="dot dot-y"></span>
                     <span class="dot dot-g"></span>
-                    <span style="margin-left:8px;">实时交付与沙箱控制台 (SSE EventStream)</span>
+                    <span style="margin-left:8px;">实时交付、沙箱与金丝雀灰度控制台 (SSE EventStream)</span>
                 </div>
                 <span id="streamStateLabel">IDLE</span>
             </div>
-            <div class="terminal-body" id="terminalBody">欢迎使用 MiniHarness (Week 2 完整进阶版)！
-可直接在右上角一键体验三大核心工程能力：
-1. 🛡️【演练1 · 责任链高危门禁拦截】：触发含 `rm -rf /` 的违规发布，观察 Stage 0 责任链第 1 站一票否决短路 BLOCKED + AI 安全治理建议；
-2. ⏸️【演练2 · PROD审批挂起 + Docker隔离】：触发 PROD 容器化发布，观察门禁自动升级为 WAITING_APPROVAL 无阻塞挂起（零线程占用），点击「批准放行」后 CAS 唤醒并按 Docker Cgroups 规约隔离续跑；
-3. 🧪【演练3 · 除零Bug + AI排障】：触发真实 JUnit 单测算术异常拦截 + Git Diff 上下文增强 AI 自动诊断！</div>
+            <div class="terminal-body" id="terminalBody">欢迎使用 MiniHarness (Week 1 ~ Week 3 全闭环终极版)！
+推荐立即点击顶部按钮观看第 3 周新增的【5% 金丝雀灰度分流 + 报错超标自动回滚】：
+1. 🚨【演练1 · 5%灰度报错超标自动回滚】：构建通过后进入 5% 金丝雀分流，新版本因空指针触发高频 500 报错（95% 基线流量全程 0 报错），达到最小置信样本后毫秒级将灰度流量切回 0% (ROLLED_BACK) 并自动产出 AI 灰度事故复盘报告！
+2. 🐤【演练2 · 5%灰度健康全量转正】：5% 金丝雀观测期 0 报错通过 SLO 校验，自动阶梯扩量 5% -> 50% -> 100% 晋升为新基线版本！</div>
         </div>
 
         <div class="ai-card" id="aiCard">
             <div class="ai-card-header">
-                <div class="ai-card-title">🤖 AI 智能排障与门禁治理报告（融合错误堆栈 / 门禁规则 + Git Diff）</div>
+                <div class="ai-card-title">🤖 AI 智能排障、门禁治理与灰度回滚复盘报告</div>
                 <button class="btn-ghost" style="padding:4px 10px;font-size:12px;" id="btnReDiagnose" onclick="reDiagnoseCurrentRun()">
                     🔄 重新调用 AI 诊断
                 </button>
@@ -671,11 +874,11 @@
 <!-- 新建项目弹窗 -->
 <div class="modal-mask" id="createModal">
     <div class="modal">
-        <h3>新建交付项目与沙箱策略配置</h3>
+        <h3>新建交付项目（门禁 + 容器沙箱 + 5% 金丝雀自动回滚配置）</h3>
         <div class="form-row-2">
             <div class="form-group">
                 <label>项目名称 (唯一)</label>
-                <input id="inpProjName" placeholder="例如: order-service-prod">
+                <input id="inpProjName" placeholder="例如: order-canary-service">
             </div>
             <div class="form-group">
                 <label>本机工作目录 (workDir)</label>
@@ -684,23 +887,23 @@
         </div>
         <div class="form-group">
             <label>项目描述</label>
-            <input id="inpProjDesc" placeholder="例如: 订单核心服务容器化回归与生产发版">
+            <input id="inpProjDesc" placeholder="例如: 订单计费服务 5% 金丝雀渐进式发布">
         </div>
         <div class="form-row-2">
             <div class="form-group">
-                <label>目标发布环境 (决定责任链风控等级)</label>
+                <label>目标发布环境</label>
                 <select id="inpEnvType">
-                    <option value="DEV">DEV (日常研发环境 - 自动放行)</option>
-                    <option value="STAGING">STAGING (预发联调环境)</option>
+                    <option value="DEV">DEV (研发环境)</option>
+                    <option value="STAGING">STAGING (预发灰度环境)</option>
                     <option value="PROD">PROD (生产环境 - 自动触发人工审批门禁)</option>
                 </select>
             </div>
             <div class="form-group">
                 <label>执行沙箱隔离模式</label>
                 <select id="inpSandboxMode" onchange="toggleDockerFields()">
-                    <option value="DOCKER_AUTO">DOCKER_AUTO (容器沙箱优先 · 无Docker自动安全降级)</option>
-                    <option value="HOST">HOST (宿主机本地子进程直接执行)</option>
-                    <option value="DOCKER">DOCKER (强制真实容器隔离 · 无Docker由门禁阻断)</option>
+                    <option value="DOCKER_AUTO">DOCKER_AUTO (容器沙箱优先 · 无Docker自动降级)</option>
+                    <option value="HOST">HOST (宿主机本地子进程)</option>
+                    <option value="DOCKER">DOCKER (强制真实容器隔离)</option>
                 </select>
             </div>
         </div>
@@ -708,22 +911,61 @@
             <label>Docker 容器沙箱 Cgroups 资源配额与网络隔离</label>
             <div class="form-row-4">
                 <input id="inpDockerImage" value="maven:3.9.6-eclipse-temurin-17" placeholder="基础镜像">
-                <input id="inpDockerCpu" value="1.0" placeholder="CPU核数 (--cpus)">
-                <input id="inpDockerMem" value="512m" placeholder="内存上限 (--memory)">
+                <input id="inpDockerCpu" value="1.0" placeholder="CPU核数">
+                <input id="inpDockerMem" value="512m" placeholder="内存上限">
                 <select id="inpDockerNet">
                     <option value="bridge">bridge 桥接</option>
-                    <option value="none">none 全断网隔离</option>
+                    <option value="none">none 全断网</option>
                 </select>
             </div>
         </div>
-        <div class="form-group">
-            <label class="chk-inline">
-                <input type="checkbox" id="inpProjApproval">
-                <span>开启项目级前置强制人工审批 (requireApproval = true)</span>
-            </label>
+
+        <!-- Week 3 金丝雀灰度与自动回滚配置区 -->
+        <div class="canary-cfg-panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+                <label class="chk-inline" style="font-weight:700;color:#6ee7b7;">
+                    <input type="checkbox" id="inpCanaryEnabled" checked onchange="toggleCanaryFields()">
+                    <span>🐤 构建成功后开启 Stage 2 金丝雀灰度分流与报错超标自动回滚</span>
+                </label>
+                <label class="chk-inline">
+                    <input type="checkbox" id="inpProjApproval">
+                    <span>🔒 开启项目级前置人工审批</span>
+                </label>
+            </div>
+            <div id="canaryFieldsBox">
+                <div class="form-row-3" style="margin-bottom:8px;">
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">初始灰度分流比例 (%)</label>
+                        <input type="number" id="inpCanaryWeight" value="5" min="1" max="50">
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">错误率回滚红线 (%)</label>
+                        <input type="number" id="inpErrorThreshold" value="10.0" step="0.5" min="0.5" max="100">
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">最小置信样本数 (防误杀)</label>
+                        <input type="number" id="inpMinSample" value="5" min="1" max="100">
+                    </div>
+                </div>
+                <div class="form-row-3">
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">当前基线版本 (Stable)</label>
+                        <input id="inpStableVer" value="v1.0.0-stable">
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">待发金丝雀版本 (Canary)</label>
+                        <input id="inpCanaryVer" value="v1.1.0-canary">
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px;color:var(--text-muted);">演练5xx故障注入率 (0=健康)</label>
+                        <input type="number" id="inpFaultRate" value="0" min="0" max="100">
+                    </div>
+                </div>
+            </div>
         </div>
+
         <div class="form-group">
-            <label>构建与发布步骤列表 (支持单独勾选某一步的「🔒 步前审批卡点」)</label>
+            <label>构建步骤列表 (支持单独勾选某一步的「🔒 步前审批」)</label>
             <div id="modalStepsContainer"></div>
             <button class="btn-ghost" style="margin-top:4px;padding:5px 10px;font-size:12px;" onclick="addModalStepRow('','',false)">+ 添加一步</button>
         </div>
@@ -738,6 +980,8 @@
     let projects = [];
     let selectedProjectId = null;
     let activeRunId = null;
+    let activeRunProjectId = null;
+    let currentCanaryId = null;
     let currentEventSource = null;
     let stepPollTimer = null;
 
@@ -768,7 +1012,7 @@
                 pill.textContent = `🐳 Docker v${snap.serverVersion} 在线`;
             } else {
                 pill.className = 'docker-probe-pill';
-                pill.textContent = '🐳 Docker 未启动 (DOCKER_AUTO 降级沙箱就绪)';
+                pill.textContent = '🐳 Docker 未启动 (DOCKER_AUTO 就绪)';
             }
         } catch (e) {
             pill.textContent = '🐳 沙箱探针未知';
@@ -787,7 +1031,9 @@
             const env = p.envType || 'DEV';
             const sandbox = p.sandboxMode || 'HOST';
             const isDocker = sandbox.startsWith('DOCKER');
-            const approvalTag = p.requireApproval ? '<span class="mini-tag">🔒 强制审批</span>' : '';
+            const approvalTag = p.requireApproval ? '<span class="mini-tag">🔒 审批</span>' : '';
+            const canaryTag = p.canaryEnabled
+                ? `<span class="mini-tag canary">🐤 ${p.canaryWeight || 5}%灰度</span>` : '';
 
             const div = document.createElement('div');
             div.className = 'project-card' + (p.id === selectedProjectId ? ' active' : '');
@@ -800,6 +1046,7 @@
                 <div class="project-tags">
                     <span class="mini-tag env-${escapeHtml(env)}">${escapeHtml(env)}</span>
                     <span class="mini-tag ${isDocker ? 'docker' : ''}">${isDocker ? '🐳 ' : ''}${escapeHtml(sandbox)}</span>
+                    ${canaryTag}
                     ${approvalTag}
                     <span class="mini-tag">${stepCount} 步</span>
                 </div>
@@ -829,9 +1076,10 @@
             const item = document.createElement('div');
             item.className = 'run-item' + (r.id === activeRunId ? ' active' : '');
             item.onclick = () => inspectRun(r.id);
-            const durText = (r.status === 'RUNNING')
-                ? '执行中...'
-                : (r.status === 'WAITING_APPROVAL' ? '⏸ 待人工审批' : ((r.durationMs || 0) + ' ms'));
+            let durText = (r.durationMs || 0) + ' ms';
+            if (r.status === 'RUNNING') durText = '构建执行中...';
+            else if (r.status === 'CANARY_RUNNING') durText = '🐤 5% 灰度观测中...';
+            else if (r.status === 'WAITING_APPROVAL') durText = '⏸ 待人工审批';
             const envTag = r.envType ? `[${r.envType}] ` : '';
             const aiTag = r.aiDiagnosis ? ' · 🤖' : '';
             item.innerHTML = `
@@ -861,6 +1109,7 @@
 
     async function inspectRun(runId) {
         activeRunId = runId;
+        document.getElementById('gatewayTestOutput').textContent = '';
         closeCurrentStream();
         if (selectedProjectId) {
             await loadRunHistory(selectedProjectId);
@@ -872,7 +1121,7 @@
 
         await refreshRunAndStepsSnapshot(runId);
 
-        stepPollTimer = setInterval(() => refreshRunAndStepsSnapshot(runId), 1000);
+        stepPollTimer = setInterval(() => refreshRunAndStepsSnapshot(runId), 800);
 
         const es = new EventSource(`/api/pipeline/runs/${runId}/stream`);
         currentEventSource = es;
@@ -894,6 +1143,7 @@
             document.getElementById('streamStateLabel').textContent = '⏹ STREAM COMPLETED (' + e.data + ')';
             closeCurrentStream();
             await refreshRunAndStepsSnapshot(runId);
+            await loadProjects();
             if (selectedProjectId) {
                 await loadRunHistory(selectedProjectId);
             }
@@ -909,22 +1159,25 @@
     async function refreshRunAndStepsSnapshot(runId) {
         if (runId !== activeRunId) return;
         try {
-            const [run, steps, approvals] = await Promise.all([
+            const [run, steps, approvals, canary] = await Promise.all([
                 apiFetch(`/api/pipeline/runs/${runId}`),
                 apiFetch(`/api/pipeline/runs/${runId}/steps`),
-                apiFetch(`/api/pipeline/runs/${runId}/approvals`)
+                apiFetch(`/api/pipeline/runs/${runId}/approvals`),
+                apiFetch(`/api/canary/runs/${runId}`)
             ]);
+            activeRunProjectId = run.projectId;
             const proj = projects.find(p => p.id === run.projectId);
             document.getElementById('stageRunTitle').textContent =
                 `Run #${run.id} · ${proj ? proj.name : ('Project ' + run.projectId)}`;
             document.getElementById('stageStatusBadge').innerHTML =
                 `<span class="badge badge-${run.status}">${run.status}</span>`;
             document.getElementById('stageRunStats').textContent =
-                `环境: ${run.envType || 'DEV'} | 沙箱: ${run.sandboxMode || 'HOST'} | 触发: ${run.triggerBy} | 执行耗时: ${run.durationMs || 0} ms`;
+                `环境: ${run.envType || 'DEV'} | 沙箱: ${run.sandboxMode || 'HOST'} | 触发: ${run.triggerBy} | 耗时: ${run.durationMs || 0} ms`;
 
             renderPolicyBar(run);
             renderStepsBar(steps);
             renderApprovalCard(run, approvals);
+            renderCanaryCard(canary);
             renderAiCard(run);
         } catch (ignored) {}
     }
@@ -987,10 +1240,9 @@
             const dur = s.durationMs ? `${s.durationMs}ms` : '';
             const lockIcon = s.requireApproval ? '🔒 ' : '';
             const sbTag = s.sandboxMode ? `[${s.sandboxMode}] ` : '';
-            const tip = s.containerCmd
+            pill.title = s.containerCmd
                 ? `容器隔离规约:\n${s.containerCmd}\n\n业务命令: ${s.command}`
                 : `命令: ${s.command}`;
-            pill.title = tip;
             pill.innerHTML = `
                 <div class="step-pill-top">
                     <span>${s.stepOrder}. ${lockIcon}${escapeHtml(s.stepName)}</span>
@@ -1000,6 +1252,123 @@
             `;
             bar.appendChild(pill);
         });
+    }
+
+    function renderCanaryCard(canary) {
+        const card = document.getElementById('canaryCard');
+        if (!canary) {
+            currentCanaryId = null;
+            card.classList.remove('visible');
+            return;
+        }
+        currentCanaryId = canary.id;
+        card.className = 'canary-card visible';
+        if (canary.status === 'ROLLED_BACK') card.classList.add('rolled-back');
+        else if (canary.status === 'PROMOTED') card.classList.add('promoted');
+
+        const w = canary.canaryWeight != null ? canary.canaryWeight : 0;
+        const stableW = Math.max(0, 100 - w);
+
+        document.getElementById('canaryCardTitle').innerHTML =
+            `🐤 Stage 2 · 金丝雀灰度分流与 SLO 自动回滚大盘 (#${canary.id}) `
+            + `<span class="badge badge-${canary.status}">${canary.status}</span> `
+            + `<span style="font-size:11.5px;font-weight:500;color:var(--text-muted);">[${escapeHtml(canary.stableVersion)} ➜ ${escapeHtml(canary.canaryVersion)}]</span>`;
+
+        document.getElementById('lblStableWeight').textContent = `Stable 基线 (${canary.stableVersion}): ${stableW}%`;
+        document.getElementById('lblCanaryWeight').textContent = `Canary 金丝雀 (${canary.canaryVersion}): ${w}%`;
+        document.getElementById('barSegStable').style.width = `${stableW}%`;
+        document.getElementById('barSegCanary').style.width = `${w}%`;
+
+        document.getElementById('mTotalReq').textContent = canary.totalRequests || 0;
+        document.getElementById('mSplitDetail').textContent =
+            `Stable ${canary.stableRequests || 0} / Canary ${canary.canaryRequests || 0}`;
+
+        const sErr = canary.stableErrors || 0;
+        document.getElementById('mStableHealth').textContent = sErr === 0 ? '100% OK' : `${sErr} 报错`;
+        document.getElementById('mStableSub').textContent = `基线命中 ${canary.stableRequests || 0} 次 · ${sErr} 异常`;
+
+        const errRate = canary.canaryErrorRate != null ? Number(canary.canaryErrorRate).toFixed(2) : '0.00';
+        const threshold = canary.errorThresholdPct != null ? Number(canary.errorThresholdPct).toFixed(2) : '10.00';
+        const errEl = document.getElementById('mCanaryErrRate');
+        errEl.textContent = `${errRate}% (${canary.canaryErrors || 0}/${canary.canaryRequests || 0})`;
+        errEl.className = 'metric-val ' + (Number(errRate) > Number(threshold) ? 'breach' : 'safe');
+        document.getElementById('mThresholdSub').textContent =
+            `红线阈值: ${threshold}% | 最小样本: ${canary.minSampleSize}`;
+
+        document.getElementById('mCanaryLatency').textContent = `${canary.canaryAvgLatencyMs || 0} ms`;
+        document.getElementById('mInitialWeightSub').textContent =
+            `初始权重: ${canary.initialWeight}% -> 当前: ${w}%`;
+
+        const banner = document.getElementById('canaryRollbackBanner');
+        if (canary.status === 'ROLLED_BACK' && canary.rollbackReason) {
+            banner.classList.add('visible');
+            banner.innerHTML = `<b>🚨 自动熔断回滚触发：</b>${escapeHtml(canary.rollbackReason)}`
+                + (canary.sampleErrorLog ? `<br><span style="opacity:0.85;font-family:Consolas,monospace;">堆栈采样: ${escapeHtml(canary.sampleErrorLog)}</span>` : '');
+        } else {
+            banner.classList.remove('visible');
+        }
+
+        const btnBox = document.getElementById('canaryActionBtns');
+        if (canary.status === 'CANARY_RUNNING') {
+            btnBox.innerHTML = `
+                <button class="btn-ghost" style="padding:4px 9px;font-size:11.5px;" onclick="adjustCanaryWeight(25)">⚖️ 扩量至 25%</button>
+                <button class="btn-success" style="padding:4px 9px;font-size:11.5px;" onclick="manualPromoteCanary()">🚀 100% 全量转正</button>
+                <button class="btn-danger" style="padding:4px 9px;font-size:11.5px;" onclick="manualRollbackCanary()">⏪ 紧急切零回滚</button>
+            `;
+        } else {
+            btnBox.innerHTML = '';
+        }
+    }
+
+    async function testSingleGatewayRoute() {
+        const projId = activeRunProjectId || selectedProjectId;
+        if (!projId) return;
+        const uid = document.getElementById('inpTestUserId').value.trim();
+        const forceHeader = document.getElementById('chkForceHeader').checked;
+        const outEl = document.getElementById('gatewayTestOutput');
+        try {
+            const headers = forceHeader ? { 'X-Canary-Tag': 'always' } : {};
+            const url = `/api/canary/gateway/${projId}` + (uid ? `?userId=${encodeURIComponent(uid)}` : '');
+            const res = await apiFetch(url, { headers });
+            outEl.style.color = res.targetGroup === 'CANARY' ? '#fbbf24' : '#34d399';
+            outEl.textContent = `桶#${res.hashBucket} (权重${res.activeCanaryWeight}%) => [${res.targetGroup} · ${res.servedVersion}] HTTP ${res.httpStatus} (${res.latencyMs}ms)`;
+            if (activeRunId) {
+                refreshRunAndStepsSnapshot(activeRunId);
+            }
+        } catch (err) {
+            outEl.style.color = '#f87171';
+            outEl.textContent = '探测失败: ' + err.message;
+        }
+    }
+
+    async function adjustCanaryWeight(w) {
+        if (!currentCanaryId) return;
+        try {
+            await apiFetch(`/api/canary/releases/${currentCanaryId}/weight?weight=${w}`, { method: 'POST' });
+            if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    async function manualPromoteCanary() {
+        if (!currentCanaryId) return;
+        try {
+            await apiFetch(`/api/canary/releases/${currentCanaryId}/promote`, { method: 'POST' });
+            if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    async function manualRollbackCanary() {
+        if (!currentCanaryId) return;
+        try {
+            await apiFetch(`/api/canary/releases/${currentCanaryId}/rollback?reason=${encodeURIComponent('控制台人工紧急切零回滚')}`, { method: 'POST' });
+            if (activeRunId) await refreshRunAndStepsSnapshot(activeRunId);
+        } catch (e) {
+            alert(e.message);
+        }
     }
 
     function renderApprovalCard(run, approvals) {
@@ -1037,11 +1406,10 @@
         historyEl.innerHTML = '';
         decided.forEach(a => {
             const row = document.createElement('div');
-            row.style.marginTop = '6px';
+            row.style.marginTop = '5px';
             row.innerHTML = `<span class="badge badge-${a.status}">${a.status}</span> `
                 + `<b>[${escapeHtml(a.gateType)} · 步骤 #${a.stepOrder}]</b> `
-                + `操作人: <b>${escapeHtml(a.approver || 'SYSTEM')}</b> | 意见: ${escapeHtml(a.approvalComment || '-')} `
-                + `<span style="opacity:0.75;">(原因: ${escapeHtml(a.suspendReason)})</span>`;
+                + `操作人: <b>${escapeHtml(a.approver || 'SYSTEM')}</b> | 意见: ${escapeHtml(a.approvalComment || '-')}`;
             historyEl.appendChild(row);
         });
     }
@@ -1065,7 +1433,6 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ approver, comment })
             });
-            // 重新连接 SSE 实时观看断点唤醒后的容器执行日志（或驳回后的终态回放）
             await inspectRun(activeRunId);
         } catch (err) {
             alert('提交审批操作失败: ' + err.message);
@@ -1081,9 +1448,9 @@
         if (run.aiDiagnosis && run.aiDiagnosis.trim().length > 0) {
             card.classList.add('visible');
             content.textContent = run.aiDiagnosis;
-        } else if (run.status === 'FAILED' || run.status === 'BLOCKED') {
+        } else if (run.status === 'FAILED' || run.status === 'BLOCKED' || run.status === 'ROLLED_BACK') {
             card.classList.add('visible');
-            content.textContent = '⏳ 正在结合报错/门禁拦截上下文与 Git Diff 生成 AI 处置建议...';
+            content.textContent = '⏳ 正在结合异常堆栈 / 灰度流量快照与 Git Diff 生成 AI 处置建议...';
         } else {
             card.classList.remove('visible');
         }
@@ -1097,10 +1464,13 @@
         else if (text.startsWith('>>>')) cls += ' log-step-start';
         else if (text.startsWith('<<<') && text.includes('SUCCESS')) cls += ' log-step-ok';
         else if (text.startsWith('[DOCKER-SANDBOX]')) cls += ' log-docker';
-        else if (text.startsWith('⏸') || text.startsWith('✅')) cls += ' log-pause';
+        else if (text.startsWith('[CANARY-') || text.includes('[灰度观测波次')) cls += ' log-canary';
+        else if (text.startsWith('🎉') || text.startsWith('🚀') || text.startsWith('✅')) cls += ' log-step-ok';
+        else if (text.startsWith('⏸') || text.startsWith('⚖️')) cls += ' log-pause';
         else if (text.includes('BUILD SUCCESS')) cls += ' log-step-ok';
         else if (text.startsWith('[AI诊断]') || text.startsWith('--- [AI')) cls += ' log-ai';
-        else if (text.includes('[ERROR]') || text.includes('BLOCK') || text.includes('FAILED')
+        else if (text.startsWith('🚨') || text.startsWith('⏪') || text.startsWith('📌')
+            || text.includes('[ERROR]') || text.includes('BLOCK') || text.includes('FAILED')
             || text.includes('Exception') || text.includes('/ by zero') || text.startsWith('✖')) cls += ' log-err';
 
         div.className = cls;
@@ -1137,8 +1507,95 @@
     }
 
     /**
-     * Week 2 招牌演练 1：责任链高危命令红线一票否决短路拦截 (BLOCKED)
+     * Week 3 招牌演练 1：5% 金丝雀灰度分流 + 报错率突破 10% 红线毫秒级自动回滚 (ROLLED_BACK + AI 复盘)
      */
+    async function runCanaryAutoRollbackDrill() {
+        const btn = document.getElementById('btnCanaryRollbackDrill');
+        btn.disabled = true;
+        try {
+            await loadProjects();
+            const drillName = 'week3-canary-5pct-auto-rollback';
+            let proj = projects.find(p => p.name === drillName);
+            if (!proj) {
+                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
+                const steps = [
+                    { name: '容器沙箱构建校验', cmd: 'java -version' }
+                ];
+                proj = await apiFetch('/api/projects', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: drillName,
+                        description: 'Week 3 演练：5% 灰度流量触发优惠券空指针异常 (>10%红线)，毫秒级自动切零回滚并生成 AI 复盘',
+                        workDir: defaultDir,
+                        envType: 'STAGING',
+                        sandboxMode: 'DOCKER_AUTO',
+                        canaryEnabled: true,
+                        canaryWeight: 5,
+                        errorThresholdPct: 10.0,
+                        minSampleSize: 5,
+                        canaryObserveSeconds: 8,
+                        stableVersion: 'v1.0.0-stable',
+                        canaryVersion: 'v1.1.0-coupon-bug',
+                        mockCanaryFaultRate: 60,
+                        stepsConfig: JSON.stringify(steps)
+                    })
+                });
+                await loadProjects();
+            }
+            await triggerBuild(proj.id);
+        } catch (err) {
+            alert('启动灰度回滚演练失败: ' + err.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    /**
+     * Week 3 招牌演练 2：5% 金丝雀灰度健康观测 -> 5% -> 50% -> 100% 阶梯全量转正 (PROMOTED)
+     */
+    async function runCanaryHealthyPromoteDrill() {
+        const btn = document.getElementById('btnCanaryPromoteDrill');
+        btn.disabled = true;
+        try {
+            await loadProjects();
+            const drillName = 'week3-canary-5pct-healthy-promote';
+            let proj = projects.find(p => p.name === drillName);
+            if (!proj) {
+                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
+                const steps = [
+                    { name: '容器沙箱编译与回归校验', cmd: 'java -version' }
+                ];
+                proj = await apiFetch('/api/projects', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: drillName,
+                        description: 'Week 3 演练：5% 金丝雀观测期 0 报错通过 SLO 守护，自动阶梯扩量 5%->50%->100% 晋升新基线',
+                        workDir: defaultDir,
+                        envType: 'STAGING',
+                        sandboxMode: 'DOCKER_AUTO',
+                        canaryEnabled: true,
+                        canaryWeight: 5,
+                        errorThresholdPct: 10.0,
+                        minSampleSize: 5,
+                        canaryObserveSeconds: 6,
+                        stableVersion: 'v1.0.0-stable',
+                        canaryVersion: 'v1.2.0-release',
+                        mockCanaryFaultRate: 0,
+                        stepsConfig: JSON.stringify(steps)
+                    })
+                });
+                await loadProjects();
+            }
+            await triggerBuild(proj.id);
+        } catch (err) {
+            alert('启动灰度转正演练失败: ' + err.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
     async function runPolicyBlockDrill() {
         const btn = document.getElementById('btnPolicyDrill');
         btn.disabled = true;
@@ -1157,7 +1614,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         name: drillName,
-                        description: 'Week 2 演练：测试责任链第1站高危命令红线短路阻断 (零子进程启动)',
+                        description: 'Week 2 演练：测试责任链第1站高危命令红线短路阻断',
                         workDir: defaultDir,
                         envType: 'PROD',
                         sandboxMode: 'DOCKER_AUTO',
@@ -1174,9 +1631,6 @@
         }
     }
 
-    /**
-     * Week 2 招牌演练 2：PROD 责任链审批升级挂起 (WAITING_APPROVAL) + CAS 唤醒 + Docker 沙箱隔离执行
-     */
     async function runApprovalAndDockerDrill() {
         const btn = document.getElementById('btnApprovalDrill');
         btn.disabled = true;
@@ -1217,9 +1671,6 @@
         }
     }
 
-    /**
-     * Week 1 经典演练 3：真实 JUnit 除零异常拦截与 AI 自动排障
-     */
     async function runDivZeroFaultDrill() {
         const btn = document.getElementById('btnFaultDrill');
         btn.disabled = true;
@@ -1257,19 +1708,23 @@
         }
     }
 
-    /* 新建项目弹窗交互 */
     function openCreateModal() {
         document.getElementById('inpProjName').value = '';
         document.getElementById('inpProjDesc').value = '';
         document.getElementById('inpEnvType').value = 'STAGING';
         document.getElementById('inpSandboxMode').value = 'DOCKER_AUTO';
         document.getElementById('inpProjApproval').checked = false;
+        document.getElementById('inpCanaryEnabled').checked = true;
+        document.getElementById('inpCanaryWeight').value = '5';
+        document.getElementById('inpErrorThreshold').value = '10.0';
+        document.getElementById('inpMinSample').value = '5';
+        document.getElementById('inpFaultRate').value = '0';
         toggleDockerFields();
+        toggleCanaryFields();
 
         const container = document.getElementById('modalStepsContainer');
         container.innerHTML = '';
-        addModalStepRow('容器沙箱编译与单测', 'mvn test-compile -B', false);
-        addModalStepRow('生产发布交付确认', 'java -version', true);
+        addModalStepRow('容器沙箱编译校验', 'java -version', false);
         document.getElementById('createModal').classList.add('open');
     }
 
@@ -1279,8 +1734,12 @@
 
     function toggleDockerFields() {
         const mode = document.getElementById('inpSandboxMode').value;
-        document.getElementById('dockerConfigBox').style.display =
-            mode === 'HOST' ? 'none' : 'block';
+        document.getElementById('dockerConfigBox').style.display = mode === 'HOST' ? 'none' : 'block';
+    }
+
+    function toggleCanaryFields() {
+        const enabled = document.getElementById('inpCanaryEnabled').checked;
+        document.getElementById('canaryFieldsBox').style.display = enabled ? 'block' : 'none';
     }
 
     function addModalStepRow(name, cmd, requireApproval) {
@@ -1310,6 +1769,14 @@
         const dockerCpuLimit = document.getElementById('inpDockerCpu').value.trim();
         const dockerMemLimit = document.getElementById('inpDockerMem').value.trim();
         const dockerNetwork = document.getElementById('inpDockerNet').value;
+
+        const canaryEnabled = document.getElementById('inpCanaryEnabled').checked;
+        const canaryWeight = parseInt(document.getElementById('inpCanaryWeight').value || '5', 10);
+        const errorThresholdPct = parseFloat(document.getElementById('inpErrorThreshold').value || '10.0');
+        const minSampleSize = parseInt(document.getElementById('inpMinSample').value || '5', 10);
+        const stableVersion = document.getElementById('inpStableVer').value.trim();
+        const canaryVersion = document.getElementById('inpCanaryVer').value.trim();
+        const mockCanaryFaultRate = parseInt(document.getElementById('inpFaultRate').value || '0', 10);
 
         const rows = document.querySelectorAll('#modalStepsContainer .step-row');
         const steps = [];
@@ -1342,6 +1809,13 @@
                     dockerCpuLimit,
                     dockerMemLimit,
                     dockerNetwork,
+                    canaryEnabled,
+                    canaryWeight,
+                    errorThresholdPct,
+                    minSampleSize,
+                    stableVersion,
+                    canaryVersion,
+                    mockCanaryFaultRate,
                     stepsConfig: JSON.stringify(steps)
                 })
             });

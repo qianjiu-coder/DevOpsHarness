@@ -4,6 +4,7 @@ import com.xfg.harness.common.ApprovalStatus;
 import com.xfg.harness.common.PipelineStatus;
 import com.xfg.harness.common.SandboxMode;
 import com.xfg.harness.dto.ApprovalDecisionReq;
+import com.xfg.harness.entity.CanaryRelease;
 import com.xfg.harness.entity.PipelineApproval;
 import com.xfg.harness.entity.PipelineRun;
 import com.xfg.harness.entity.PipelineStep;
@@ -11,6 +12,7 @@ import com.xfg.harness.entity.Project;
 import com.xfg.harness.manager.PipelineAsyncExecutor;
 import com.xfg.harness.manager.PipelineHistoryLogFormatter;
 import com.xfg.harness.manager.SseLogBroadcaster;
+import com.xfg.harness.mapper.CanaryReleaseMapper;
 import com.xfg.harness.mapper.PipelineApprovalMapper;
 import com.xfg.harness.mapper.PipelineRunMapper;
 import com.xfg.harness.mapper.PipelineStepMapper;
@@ -20,6 +22,7 @@ import com.xfg.harness.service.PipelineRunService;
 import com.xfg.harness.service.ProjectService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,11 +34,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 流水线运行编排与人工审批核心业务实现类 (Week 2 完整版)
- *
- * 工程亮点：
- * 1. 双重 CAS 乐观状态流转 (t_pipeline_approval + t_pipeline_run)：彻底杜绝多人并发点击审批导致的重复投递发布事故；
- * 2. 事务提交后投递异步线程 (afterCommit Hook)：确保审批状态变更已在 MySQL 提交可见后，才唤醒后台续跑线程读取快照，规避脏读/读不到最新状态竞态！
+ * 流水线运行编排与人工审批核心业务实现类 (Week 3 扩展灰度回滚记录回放与重诊断支持)
  */
 @Service
 public class PipelineRunServiceImpl implements PipelineRunService {
@@ -50,6 +49,8 @@ public class PipelineRunServiceImpl implements PipelineRunService {
     private final SseLogBroadcaster sseLogBroadcaster;
     private final PipelineHistoryLogFormatter historyLogFormatter;
     private final AiDiagnosisService aiDiagnosisService;
+
+    private CanaryReleaseMapper canaryReleaseMapper;
 
     public PipelineRunServiceImpl(ProjectService projectService,
                                   PipelineRunMapper pipelineRunMapper,
@@ -67,6 +68,11 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         this.sseLogBroadcaster = sseLogBroadcaster;
         this.historyLogFormatter = historyLogFormatter;
         this.aiDiagnosisService = aiDiagnosisService;
+    }
+
+    @Autowired(required = false)
+    public void setCanaryReleaseMapper(CanaryReleaseMapper canaryReleaseMapper) {
+        this.canaryReleaseMapper = canaryReleaseMapper;
     }
 
     @Override
@@ -97,8 +103,9 @@ public class PipelineRunServiceImpl implements PipelineRunService {
 
         sseLogBroadcaster.initRun(run.getId());
 
-        log.info("[接收构建触发请求] runId={}, projectId={}, env={}, sandbox={}, 请求线程={}",
-                run.getId(), projectId, effectiveEnv, effectiveSandbox, Thread.currentThread().getName());
+        log.info("[接收构建触发请求] runId={}, projectId={}, env={}, sandbox={}, canary={}, 请求线程={}",
+                run.getId(), projectId, effectiveEnv, effectiveSandbox,
+                project.getCanaryEnabled(), Thread.currentThread().getName());
 
         pipelineAsyncExecutor.executePipelineAsync(run.getId(), project);
         return run.getId();
@@ -152,14 +159,12 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         String comment = (req.getComment() == null || req.getComment().isBlank())
                 ? "人工核验通过，准予继续执行" : req.getComment().trim();
 
-        // 1. CAS 锁定审批单 (PENDING -> APPROVED)
         int ticketUpdated = pipelineApprovalMapper.casDecide(
                 pending.getId(), ApprovalStatus.APPROVED, approver, comment, now);
         if (ticketUpdated == 0) {
             throw new IllegalArgumentException("审批单状态已变更，请勿并发重复提交审批");
         }
 
-        // 2. CAS 推进主运行单状态 (WAITING_APPROVAL -> RUNNING)
         int runUpdated = pipelineRunMapper.casTransitionStatus(
                 runId, PipelineStatus.WAITING_APPROVAL, PipelineStatus.RUNNING, null, null);
         if (runUpdated == 0) {
@@ -169,7 +174,6 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         Project project = projectService.getProjectById(run.getProjectId());
         PipelineApproval approvedTicket = pipelineApprovalMapper.selectById(pending.getId());
 
-        // 3. 事务提交成功后再异步投递断点续跑任务，防止异步线程读到未提交事务前的旧快照
         runAfterCommit(() -> pipelineAsyncExecutor.resumePipelineAsync(runId, project, approvedTicket));
 
         return pipelineRunMapper.selectById(runId);
@@ -193,7 +197,6 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         String comment = (req.getComment() == null || req.getComment().isBlank())
                 ? "审批人驳回本次发布请求" : req.getComment().trim();
 
-        // 1. CAS 锁定审批单 (PENDING -> REJECTED)
         int ticketUpdated = pipelineApprovalMapper.casDecide(
                 pending.getId(), ApprovalStatus.REJECTED, approver, comment, now);
         if (ticketUpdated == 0) {
@@ -203,14 +206,12 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         String rejectSummary = String.format("人工审批驳回：[%s] 在步骤 #%d 卡点驳回执行，理由：%s",
                 approver, pending.getStepOrder(), comment);
 
-        // 2. CAS 收敛主运行单状态 (WAITING_APPROVAL -> REJECTED)
         int runUpdated = pipelineRunMapper.casTransitionStatus(
                 runId, PipelineStatus.WAITING_APPROVAL, PipelineStatus.REJECTED, rejectSummary, now);
         if (runUpdated == 0) {
             throw new IllegalArgumentException("流水线状态已被其他请求更新");
         }
 
-        // 3. 将挂起断点及后续未执行的步骤全部标记为 SKIPPED
         pipelineStepMapper.skipPendingStepsFromOrder(runId, pending.getStepOrder());
 
         log.info("[人工审批驳回] runId={}, approvalId={}, approver={}, reason={}",
@@ -233,7 +234,8 @@ public class PipelineRunServiceImpl implements PipelineRunService {
         }
         List<PipelineStep> steps = pipelineStepMapper.selectByRunId(runId);
         List<PipelineApproval> approvals = pipelineApprovalMapper.selectByRunId(runId);
-        List<String> lines = historyLogFormatter.buildHistoryLines(run, project, steps, approvals, false);
+        CanaryRelease canary = canaryReleaseMapper != null ? canaryReleaseMapper.selectByRunId(runId) : null;
+        List<String> lines = historyLogFormatter.buildHistoryLines(run, project, steps, approvals, canary, false);
 
         if (PipelineStatus.WAITING_APPROVAL.equals(run.getStatus())) {
             return sseLogBroadcaster.replayPausedLines(lines, PipelineStatus.WAITING_APPROVAL);
@@ -245,8 +247,10 @@ public class PipelineRunServiceImpl implements PipelineRunService {
     public String reDiagnoseFailedRun(Long runId) {
         PipelineRun run = getRunById(runId);
         if (!PipelineStatus.FAILED.equals(run.getStatus())
-                && !PipelineStatus.BLOCKED.equals(run.getStatus())) {
-            throw new IllegalArgumentException("仅失败 (FAILED) 或门禁阻断 (BLOCKED) 的流水线支持触发 AI 诊断，当前状态: " + run.getStatus());
+                && !PipelineStatus.BLOCKED.equals(run.getStatus())
+                && !PipelineStatus.ROLLED_BACK.equals(run.getStatus())) {
+            throw new IllegalArgumentException(
+                    "仅失败 (FAILED)、门禁阻断 (BLOCKED) 或灰度回滚 (ROLLED_BACK) 的记录支持触发 AI 诊断，当前状态: " + run.getStatus());
         }
 
         Project project = projectService.getProjectById(run.getProjectId());

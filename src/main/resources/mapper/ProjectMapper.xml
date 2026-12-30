@@ -8,6 +8,8 @@
         id, name, description, work_dir, steps_config,
         env_type, require_approval, sandbox_mode, docker_image,
         docker_cpu_limit, docker_mem_limit, docker_network,
+        canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
+        canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate,
         create_time, update_time
     </sql>
 
@@ -16,11 +18,15 @@
         INSERT INTO t_project (
             name, description, work_dir, steps_config,
             env_type, require_approval, sandbox_mode, docker_image,
-            docker_cpu_limit, docker_mem_limit, docker_network
+            docker_cpu_limit, docker_mem_limit, docker_network,
+            canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
+            canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate
         ) VALUES (
             #{name}, #{description}, #{workDir}, #{stepsConfig},
             #{envType}, #{requireApproval}, #{sandboxMode}, #{dockerImage},
-            #{dockerCpuLimit}, #{dockerMemLimit}, #{dockerNetwork}
+            #{dockerCpuLimit}, #{dockerMemLimit}, #{dockerNetwork},
+            #{canaryEnabled}, #{canaryWeight}, #{errorThresholdPct}, #{minSampleSize},
+            #{canaryObserveSeconds}, #{stableVersion}, #{canaryVersion}, #{mockCanaryFaultRate}
         )
     </insert>
 
@@ -56,6 +62,14 @@
             <if test="dockerCpuLimit != null and dockerCpuLimit != ''">docker_cpu_limit = #{dockerCpuLimit},</if>
             <if test="dockerMemLimit != null and dockerMemLimit != ''">docker_mem_limit = #{dockerMemLimit},</if>
             <if test="dockerNetwork != null and dockerNetwork != ''">docker_network = #{dockerNetwork},</if>
+            <if test="canaryEnabled != null">canary_enabled = #{canaryEnabled},</if>
+            <if test="canaryWeight != null">canary_weight = #{canaryWeight},</if>
+            <if test="errorThresholdPct != null">error_threshold_pct = #{errorThresholdPct},</if>
+            <if test="minSampleSize != null">min_sample_size = #{minSampleSize},</if>
+            <if test="canaryObserveSeconds != null">canary_observe_seconds = #{canaryObserveSeconds},</if>
+            <if test="stableVersion != null and stableVersion != ''">stable_version = #{stableVersion},</if>
+            <if test="canaryVersion != null and canaryVersion != ''">canary_version = #{canaryVersion},</if>
+            <if test="mockCanaryFaultRate != null">mock_canary_fault_rate = #{mockCanaryFaultRate},</if>
         </set>
         WHERE id = #{id}
     </update>

@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * AI 构建故障与安全门禁智能诊断实现类 (Week 2 增强：新增策略门禁拦截、容器沙箱逃逸、OOMKilled 137 识别)
+ * AI 构建故障、门禁治理与金丝雀灰度回滚智能复盘实现类 (Week 3 扩展 SLO 报错超标自动回滚根因诊断)
  */
 @Service
 public class AiDiagnosisServiceImpl implements AiDiagnosisService {
@@ -58,11 +58,16 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
 
     @Override
     public String diagnoseFailure(Project project, PipelineStep failedStep, String errorSummary, File workDir) {
-        String stepDesc = failedStep != null
-                ? String.format("步骤 #%d [%s] (隔离模式: %s, 命令: %s, exitCode=%s)",
-                failedStep.getStepOrder(), failedStep.getStepName(),
-                failedStep.getSandboxMode(), failedStep.getCommand(), failedStep.getExitCode())
-                : "Stage 0 责任链发布策略门禁 / 初始化预检阶段";
+        String stepDesc;
+        if (failedStep != null) {
+            stepDesc = String.format("步骤 #%d [%s] (隔离模式: %s, 命令: %s, exitCode=%s)",
+                    failedStep.getStepOrder(), failedStep.getStepName(),
+                    failedStep.getSandboxMode(), failedStep.getCommand(), failedStep.getExitCode());
+        } else if (errorSummary != null && errorSummary.contains("金丝雀灰度自动回滚")) {
+            stepDesc = "Stage 2 金丝雀 5% 灰度流量观测与 SLO 自动熔断守护阶段";
+        } else {
+            stepDesc = "Stage 0 责任链发布策略门禁 / 初始化预检阶段";
+        }
 
         String gitDiff = collectRecentGitDiff(workDir);
 
@@ -84,15 +89,15 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
                                            String stepDesc,
                                            String errorSummary,
                                            String gitDiff) throws Exception {
-        String systemPrompt = "你是一位资深的 Java、容器沙箱与 DevOps 持续交付治理专家。"
-                + "请根据提供的【失败/阻断阶段】、【报错或门禁拦截摘要】以及【最近 Git 代码改动】，"
+        String systemPrompt = "你是一位资深的 Java、容器沙箱与 SRE 金丝雀灰度交付专家。"
+                + "请根据提供的【失败/阻断/灰度回滚阶段】、【报错或流量监控摘要】以及【最近 Git 代码改动】，"
                 + "用简洁清晰的中文输出 3 点：\n"
-                + "1. 【故障/拦截根因】：一句话精准指出导致构建失败、容器异常或门禁拦截的直接原因；\n"
-                + "2. 【问题定位】：指出具体触发规则、报错文件行号或违规配置项；\n"
-                + "3. 【修复建议】：给出可直接复制执行的修复代码、容器配额调整或合规整改方案。";
+                + "1. 【故障/回滚根因】：一句话精准指出导致构建失败、门禁拦截或金丝雀报错率突破红线自动回滚的直接原因；\n"
+                + "2. 【爆炸半径与定位】：指出灰度止损影响面、具体触发规则或异常堆栈文件行号；\n"
+                + "3. 【修复与重发建议】：给出可直接落地的代码修复方案与回归验证建议。";
 
         String userPrompt = String.format(
-                "项目名称：%s\n失败位置：%s\n\n=== 报错或门禁审计摘要 ===\n%s\n\n=== 最近 Git 代码变更 ===\n%s",
+                "项目名称：%s\n阶段位置：%s\n\n=== 报错 / 门禁 / 灰度观测摘要 ===\n%s\n\n=== 最近 Git 代码变更 ===\n%s",
                 projectName, stepDesc,
                 errorSummary != null ? errorSummary : "(无日志)",
                 gitDiff);
@@ -180,14 +185,22 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
         String locationHint;
         String fixAdvice;
 
-        if (err.contains("高危命令安全红线") || err.contains("高危安全红线")) {
+        if (err.contains("金丝雀灰度自动回滚") || err.contains("SLO 报错超标")) {
+            rootCause = "新版本通过了编译与基础单测，但在 Stage 2【5% 金丝雀灰度放量期】被线上真实流量触发高频 HTTP 500 空指针异常，5xx 错误率突破 SLO 红线阈值，平台已在毫秒级自动将灰度权重切零 (5% -> 0%) 完成自愈回滚！";
+            locationHint = "爆炸半径评估：95% 基线稳定版流量全程 0 报错未受波及；故障定位至 `OrderPricingService.calcCanaryPayAmount(OrderPricingService.java:148)` 中 `vipCouponDiscount` 为 `null` 引发 `NullPointerException`。";
+            fixAdvice = "1) 对可空会员折扣对象增加防御判空（如 `BigDecimal discount = Optional.ofNullable(vipCouponDiscount).orElse(BigDecimal.ONE)`）；2) 将“无优惠券普通用户下单”边界用例补充进 JUnit 单测后再重新发起 5% 灰度验证。";
+        } else if (err.contains("初始灰度权重") && err.contains("超过 50%")) {
+            rootCause = "流水线在 Stage 0 被【灰度分流与 SLO 红线预检门禁 (CanaryConfigPolicyHandler)】拦截，生产环境初始灰度流量配置过大。";
+            locationHint = err;
+            fixAdvice = "请将项目的初始灰度比例 `canaryWeight` 调低至 `5%`（推荐 1%~10%），先以最小爆炸半径验证线上表现，再阶梯扩量至 100%。";
+        } else if (err.contains("高危命令安全红线") || err.contains("高危安全红线")) {
             rootCause = "流水线在 Stage 0 被【责任链高危命令红线门禁 (CommandBlacklistPolicyHandler)】一票否决短路阻断，未启动任何子进程或容器。";
             locationHint = err;
-            fixAdvice = "立即从项目 `stepsConfig` 中移除 `rm -rf /`、`DROP DATABASE`、`mkfs`、`shutdown` 等破坏性指令；若需清理构建目录，请改为 `mvn clean` 或限定在项目相对子目录如 `rm -rf ./target`。";
+            fixAdvice = "立即从项目 `stepsConfig` 中移除 `rm -rf /`、`DROP DATABASE`、`mkfs`、`shutdown` 等破坏性指令；若需清理构建目录，请改为 `mvn clean`。";
         } else if (err.contains("严格容器隔离") || err.contains("Docker Daemon 未就绪") || err.contains("Docker Engine 不可用")) {
             rootCause = "项目强制要求严格 Docker 容器沙箱隔离 (`sandboxMode=DOCKER`)，但当前宿主机未运行 Docker Daemon，门禁已阻断裸跑以防环境污染。";
             locationHint = err;
-            fixAdvice = "方案 1：在本机安装并启动 Docker Desktop 后重试；方案 2：在无 Docker 的本地开发机调试时，将项目沙箱模式调整为 `DOCKER_AUTO`（自动生成容器编排规约并降级至受限工作区执行）。";
+            fixAdvice = "方案 1：在本机安装并启动 Docker Desktop 后重试；方案 2：将沙箱模式调整为 `DOCKER_AUTO`（自动生成容器编排规约并降级至受限工作区执行）。";
         } else if (err.contains("容器沙箱安全违规")) {
             rootCause = "容器沙箱预检门禁检测到高危宿主机目录挂载逃逸风险（如尝试挂载磁盘根目录、`C:/Windows`、`/etc` 或 `docker.sock`）。";
             locationHint = err;
@@ -195,11 +208,11 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
         } else if (err.contains("封网禁发期")) {
             rootCause = "当前命中【发布变更时间窗门禁 (ChangeWindowPolicyHandler)】全局封网窗口 (`freeze-window-active=true`)，禁止 `PROD` 生产发布。";
             locationHint = err;
-            fixAdvice = "如属非紧急需求请待封网结束后发布；如属线上 P0 紧急止血修复，请联系平台管理员在 `application.yml` 临时解除封网开关并走人工审批通道。";
+            fixAdvice = "如属非紧急需求请待封网结束后发布；如属线上 P0 紧急止血修复，请联系管理员解除封网开关并走人工审批通道。";
         } else if (err.contains("exitCode=137") || err.contains("OOMKilled")) {
             rootCause = "Docker 隔离容器触发内存超限 (exitCode=137 / Linux Cgroup OOMKilled)，构建进程因超出 `--memory` 硬配额被内核强制杀死。";
             locationHint = "触发位置：" + stepDesc;
-            fixAdvice = "调大项目的 `dockerMemLimit`（例如从 `512m` 提升至 `1g` 或 `2g`），或在 Maven 构建命令中限制 JVM 堆大小 `MAVEN_OPTS=\"-Xmx384m\"`。";
+            fixAdvice = "调大项目的 `dockerMemLimit`（例如从 `512m` 提升至 `1g` 或 `2g`），或在 Maven 构建命令中限制 JVM 堆大小。";
         } else if (err.contains("/ by zero") || err.contains("ArithmeticException")) {
             rootCause = "单元测试或运行期触发了算术除零异常 (java.lang.ArithmeticException: / by zero)。";
             locationHint = "请查看上方报错堆栈中指向的测试类或业务类具体行号。";
@@ -211,11 +224,11 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
         } else if (err.contains("不是内部或外部命令") || err.contains("command not found")) {
             rootCause = "构建步骤中配置的可执行命令拼写错误，或未在当前宿主机/容器基础镜像中安装。";
             locationHint = "触发位置：" + stepDesc;
-            fixAdvice = "检查项目的 `stepsConfig` 命令名称拼写，或在容器隔离模式下更换包含对应工具链的 `dockerImage`（如 `maven:3.9.6-eclipse-temurin-17`）。";
+            fixAdvice = "检查项目的 `stepsConfig` 命令名称拼写，或在容器隔离模式下更换包含对应工具链的 `dockerImage`。";
         } else if (err.contains("HARNESS_TIMEOUT")) {
             rootCause = "构建步骤执行超过平台最大安全时限，已被守护线程强制终止进程树及关联沙箱容器 (`docker rm -f`)。";
             locationHint = "触发位置：" + stepDesc;
-            fixAdvice = "排查命令是否存在阻塞等待用户输入、死循环或网络拉取卡死；若容器配置了 `--network=none` 导致无法下载依赖，请切换为 `bridge` 或挂载本地 `.m2` 缓存。";
+            fixAdvice = "排查命令是否存在阻塞等待用户输入、死循环或网络拉取卡死。";
         } else if (err.contains("工作目录不存在")) {
             rootCause = "项目配置的工作目录 (workDir) 路径无效或已被移动删除。";
             locationHint = err;
@@ -227,14 +240,14 @@ public class AiDiagnosisServiceImpl implements AiDiagnosisService {
         }
 
         String header = fallbackReason == null
-                ? "【智能排障与治理报告（本地规则模拟模式 —— 在 application.yml 配置 API Key 并设 mock-enabled: false 可切换真实大模型）】"
-                : "【智能排障与治理报告（外部大模型调用降级: " + fallbackReason + "）】";
+                ? "【智能排障与灰度复盘报告（本地规则模拟模式 —— 在 application.yml 配置 API Key 并设 mock-enabled: false 可切换真实大模型）】"
+                : "【智能排障与灰度复盘报告（外部大模型调用降级: " + fallbackReason + "）】";
 
         boolean hasGitContext = gitDiff != null && !gitDiff.startsWith("(");
         return String.format("%s\n"
-                        + "1. 【故障/拦截根因】：%s\n"
-                        + "2. 【问题定位】：%s（项目：%s，已采集 Git 变更上下文：%s）\n"
-                        + "3. 【修复建议】：%s",
+                        + "1. 【故障/回滚根因】：%s\n"
+                        + "2. 【爆炸半径与定位】：%s（项目：%s，已采集 Git 变更上下文：%s）\n"
+                        + "3. 【修复与重发建议】：%s",
                 header, rootCause, locationHint, projectName,
                 hasGitContext ? "是" : "无未提交 Git 差异",
                 fixAdvice);

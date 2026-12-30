@@ -3,9 +3,11 @@ package com.xfg.harness.manager;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xfg.harness.common.ApprovalStatus;
+import com.xfg.harness.common.CanaryStatus;
 import com.xfg.harness.common.PipelineStatus;
 import com.xfg.harness.common.SandboxMode;
 import com.xfg.harness.dto.StepConfigItem;
+import com.xfg.harness.entity.CanaryRelease;
 import com.xfg.harness.entity.PipelineApproval;
 import com.xfg.harness.entity.PipelineRun;
 import com.xfg.harness.entity.PipelineStep;
@@ -21,6 +23,7 @@ import com.xfg.harness.sandbox.SandboxExecutionRouter;
 import com.xfg.harness.sandbox.StepExecutionContext;
 import com.xfg.harness.sandbox.StepExecutionOutcome;
 import com.xfg.harness.service.AiDiagnosisService;
+import com.xfg.harness.service.CanaryReleaseService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,12 +37,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 流水线后台异步编排执行引擎 (Week 2 核心升级版)
+ * 流水线后台异步编排执行引擎 (Week 1 + Week 2 + Week 3 全链路闭环版)
  *
- * 完整串联三大高阶交付治理能力：
- * 1. 前置责任链发布策略门禁 (ReleasePolicyChainEngine)：短路拦截高危指令/非法挂载，自动识别生产发布风险并升级审批；
- * 2. 无阻塞人工审批挂起与断点唤醒 (WAITING_APPROVAL)：落库检查点后立即归还工作线程，零线程阻塞死等；批准后精准从挂起 stepOrder 续跑；
- * 3. Docker 容器沙箱隔离执行 (SandboxExecutionRouter)：支持 HOST / DOCKER_AUTO / DOCKER 三态隔离与超时孤儿容器强杀。
+ * 完整串联软件交付四大阶段：
+ * - Stage 0: 责任链发布策略门禁 (ReleasePolicyChainEngine -> PASS / REQUIRE_APPROVAL / BLOCK)
+ * - 人工卡点: 无阻塞持久化挂起与双重 CAS 断点续跑 (WAITING_APPROVAL)
+ * - Stage 1: 策略模式宿主机 / Docker 容器沙箱隔离构建与单测 (SandboxExecutionRouter)
+ * - Stage 2: 5% 一致性哈希金丝雀灰度分流、SLO 健康监控与报错超标秒级自动回滚 + AI 事故复盘 (CanaryReleaseService)
  */
 @Component
 public class PipelineAsyncExecutor {
@@ -54,6 +58,7 @@ public class PipelineAsyncExecutor {
     private final PipelineApprovalMapper pipelineApprovalMapper;
     private final ReleasePolicyChainEngine policyChainEngine;
     private final SandboxExecutionRouter sandboxExecutionRouter;
+    private final CanaryReleaseService canaryReleaseService;
     private final SseLogBroadcaster sseLogBroadcaster;
     private final PipelineHistoryLogFormatter historyLogFormatter;
     private final AiDiagnosisService aiDiagnosisService;
@@ -64,6 +69,7 @@ public class PipelineAsyncExecutor {
                                  PipelineApprovalMapper pipelineApprovalMapper,
                                  ReleasePolicyChainEngine policyChainEngine,
                                  SandboxExecutionRouter sandboxExecutionRouter,
+                                 CanaryReleaseService canaryReleaseService,
                                  SseLogBroadcaster sseLogBroadcaster,
                                  PipelineHistoryLogFormatter historyLogFormatter,
                                  AiDiagnosisService aiDiagnosisService,
@@ -73,6 +79,7 @@ public class PipelineAsyncExecutor {
         this.pipelineApprovalMapper = pipelineApprovalMapper;
         this.policyChainEngine = policyChainEngine;
         this.sandboxExecutionRouter = sandboxExecutionRouter;
+        this.canaryReleaseService = canaryReleaseService;
         this.sseLogBroadcaster = sseLogBroadcaster;
         this.historyLogFormatter = historyLogFormatter;
         this.aiDiagnosisService = aiDiagnosisService;
@@ -80,7 +87,7 @@ public class PipelineAsyncExecutor {
     }
 
     /**
-     * 入口一：新触发流水线的异步启动（责任链门禁校验 -> 放行/拦截/挂起 -> 步骤执行）
+     * 入口一：新触发流水线的异步启动
      */
     @Async("pipelineExecutor")
     public void executePipelineAsync(Long runId, Project project) {
@@ -98,11 +105,13 @@ public class PipelineAsyncExecutor {
 
         sseLogBroadcaster.initRun(runId);
         sseLogBroadcaster.broadcast(runId,
-                String.format("=== [MiniHarness] 流水线 #%d 启动 | 项目: %s | 环境: %s | 沙箱策略: %s ===",
-                        runId, project.getName(), envType, sandboxMode));
+                String.format("=== [MiniHarness] 流水线 #%d 启动 | 项目: %s | 环境: %s | 沙箱: %s | 金丝雀灰度: %s ===",
+                        runId, project.getName(), envType, sandboxMode,
+                        Boolean.TRUE.equals(project.getCanaryEnabled()) ? (project.getCanaryWeight() + "% 开启") : "关闭"));
 
-        log.info("[流水线启动] runId={}, project={}, env={}, sandbox={}, 线程={}",
-                runId, project.getName(), envType, sandboxMode, Thread.currentThread().getName());
+        log.info("[流水线启动] runId={}, project={}, env={}, sandbox={}, canary={}, 线程={}",
+                runId, project.getName(), envType, sandboxMode, project.getCanaryEnabled(),
+                Thread.currentThread().getName());
 
         PipelineRun runningUpdate = new PipelineRun();
         runningUpdate.setId(runId);
@@ -114,11 +123,10 @@ public class PipelineAsyncExecutor {
         File workDir = new File(project.getWorkDir());
 
         try {
-            // 1. 解析 steps_config 并预先初始化全部 PENDING 步骤记录，便于前端实时展示完整拓扑
             List<StepConfigItem> stepConfigs = parseStepsConfig(project.getStepsConfig());
             List<PipelineStep> persistedSteps = initPendingSteps(runId, project, sandboxMode, stepConfigs);
 
-            // 2. 执行 Stage 0 责任链发布策略门禁
+            // Stage 0: 责任链发布策略门禁
             sseLogBroadcaster.broadcast(runId,
                     String.format("--- [Stage 0] 执行责任链发布策略门禁 (%d 道治理关卡) ---",
                             policyChainEngine.getOrderedHandlers().size()));
@@ -141,11 +149,10 @@ public class PipelineAsyncExecutor {
                                 item.getDecision(), item.getCostMs(), item.getReason()));
             }
 
-            // 分支 A：责任链一票否决硬阻断 (BLOCK)
             if (policyCtx.getFinalDecision() == PolicyDecision.BLOCK) {
                 pipelineStepMapper.skipPendingStepsFromOrder(runId, 1);
                 String blockMsg = "责任链发布策略门禁阻断: " + policyCtx.getBlockReason();
-                markRunBlocked(runId, phaseStartTime, blockMsg);
+                markRunTerminal(runId, PipelineStatus.BLOCKED, phaseStartTime, 0L, blockMsg);
 
                 sseLogBroadcaster.broadcast(runId, "[ERROR] [门禁拦截] " + blockMsg);
                 runAndSaveAiDiagnosis(runId, project, null, blockMsg, workDir);
@@ -155,7 +162,6 @@ public class PipelineAsyncExecutor {
                 return;
             }
 
-            // 分支 B：责任链升级要求前置人工审批 (REQUIRE_APPROVAL) —— 无阻塞挂起，立即归还工作线程！
             if (policyCtx.getFinalDecision() == PolicyDecision.REQUIRE_APPROVAL) {
                 suspendForApproval(
                         runId,
@@ -170,15 +176,14 @@ public class PipelineAsyncExecutor {
                 return;
             }
 
-            // 分支 C：门禁全绿放行，进入步骤顺序执行
-            terminalOrPauseState = runStepsFromOrder(
+            terminalOrPauseState = runStepsAndCanaryFromOrder(
                     runId, project, envType, sandboxMode, workDir,
                     persistedSteps, stepConfigs, 1, false, phaseStartTime, 0L);
 
         } catch (Exception e) {
             log.error("[流水线异常中断] runId={}", runId, e);
             String errMsg = "流水线调度异常: " + e.getMessage();
-            markRunFailed(runId, phaseStartTime, 0L, errMsg);
+            markRunTerminal(runId, PipelineStatus.FAILED, phaseStartTime, 0L, errMsg);
             sseLogBroadcaster.broadcast(runId, "[ERROR] " + errMsg);
             runAndSaveAiDiagnosis(runId, project, null, errMsg, workDir);
             terminalOrPauseState = PipelineStatus.FAILED;
@@ -188,7 +193,7 @@ public class PipelineAsyncExecutor {
     }
 
     /**
-     * 入口二：人工审批批准后，从持久化断点 stepOrder 唤醒并在后台线程池续跑剩余步骤
+     * 入口二：人工审批批准后，从持久化断点 stepOrder 唤醒并在后台线程池续跑剩余步骤及后续金丝雀灰度
      */
     @Async("pipelineExecutor")
     public void resumePipelineAsync(Long runId, Project project, PipelineApproval approvedTicket) {
@@ -204,7 +209,6 @@ public class PipelineAsyncExecutor {
         String sandboxMode = (run != null && run.getSandboxMode() != null)
                 ? run.getSandboxMode() : SandboxMode.normalize(project.getSandboxMode());
 
-        // 预先将挂起前的门禁审计、已跑完步骤与本次审批记录装入 SSE 缓冲，保证前端重连后上下文不断裂
         List<String> historySeed = historyLogFormatter.buildHistoryLines(run, project, steps, approvals, true);
         sseLogBroadcaster.initRunWithHistory(runId, historySeed);
 
@@ -215,20 +219,17 @@ public class PipelineAsyncExecutor {
                         approvedTicket.getApprovalComment() != null ? approvedTicket.getApprovalComment() : "同意发布",
                         resumeOrder));
 
-        log.info("[流水线断点续跑] runId={}, resumeStepOrder={}, approver={}, 线程={}",
-                runId, resumeOrder, approvedTicket.getApprover(), Thread.currentThread().getName());
-
         File workDir = new File(project.getWorkDir());
 
         try {
             List<StepConfigItem> stepConfigs = parseStepsConfig(project.getStepsConfig());
-            terminalOrPauseState = runStepsFromOrder(
+            terminalOrPauseState = runStepsAndCanaryFromOrder(
                     runId, project, envType, sandboxMode, workDir,
                     steps, stepConfigs, resumeOrder, true, resumeStartTime, priorDurationMs);
         } catch (Exception e) {
             log.error("[流水线断点续跑异常] runId={}", runId, e);
             String errMsg = "断点续跑调度异常: " + e.getMessage();
-            markRunFailed(runId, resumeStartTime, priorDurationMs, errMsg);
+            markRunTerminal(runId, PipelineStatus.FAILED, resumeStartTime, priorDurationMs, errMsg);
             sseLogBroadcaster.broadcast(runId, "[ERROR] " + errMsg);
             runAndSaveAiDiagnosis(runId, project, null, errMsg, workDir);
             terminalOrPauseState = PipelineStatus.FAILED;
@@ -238,19 +239,19 @@ public class PipelineAsyncExecutor {
     }
 
     /**
-     * 从指定 fromStepOrder 开始顺序执行构建步骤（支持中途遇到步骤级 requireApproval=true 再次无阻塞挂起）
+     * 执行 Stage 1 构建步骤；全部通过后若开启了金丝雀灰度，则自动衔接 Stage 2 (5% 灰度分流 + 报错超标自动回滚)
      */
-    private String runStepsFromOrder(Long runId,
-                                     Project project,
-                                     String envType,
-                                     String defaultSandboxMode,
-                                     File workDir,
-                                     List<PipelineStep> persistedSteps,
-                                     List<StepConfigItem> stepConfigs,
-                                     int fromStepOrder,
-                                     boolean currentOrderAlreadyApproved,
-                                     LocalDateTime phaseStartTime,
-                                     long priorDurationMs) throws Exception {
+    private String runStepsAndCanaryFromOrder(Long runId,
+                                              Project project,
+                                              String envType,
+                                              String defaultSandboxMode,
+                                              File workDir,
+                                              List<PipelineStep> persistedSteps,
+                                              List<StepConfigItem> stepConfigs,
+                                              int fromStepOrder,
+                                              boolean currentOrderAlreadyApproved,
+                                              LocalDateTime phaseStartTime,
+                                              long priorDurationMs) throws Exception {
         if (!workDir.exists() || !workDir.isDirectory()) {
             throw new IllegalArgumentException("项目工作目录不存在或不是有效目录: " + project.getWorkDir());
         }
@@ -266,7 +267,6 @@ public class PipelineAsyncExecutor {
             progressUpdate.setCurrentStepOrder(stepOrder);
             pipelineRunMapper.updateById(progressUpdate);
 
-            // 判断当前步骤是否触发步骤级人工审批挂起（若刚在该步骤完成审批唤醒则跳过重复挂起）
             boolean needStepApproval = Boolean.TRUE.equals(step.getRequireApproval())
                     && !(stepOrder == fromStepOrder && currentOrderAlreadyApproved);
             if (needStepApproval) {
@@ -288,12 +288,43 @@ public class PipelineAsyncExecutor {
                         step.getStepOrder(), step.getStepName(), step.getSandboxMode(),
                         step.getExitCode(), tailLog);
 
-                markRunFailed(runId, phaseStartTime, priorDurationMs, summary);
+                markRunTerminal(runId, PipelineStatus.FAILED, phaseStartTime, priorDurationMs, summary);
                 runAndSaveAiDiagnosis(runId, project, step, summary, workDir);
 
                 sseLogBroadcaster.broadcast(runId,
                         String.format("=== [MiniHarness] 流水线 #%d 执行结束: FAILED ===", runId));
                 return PipelineStatus.FAILED;
+            }
+        }
+
+        // Week 3 核心：全部构建步骤通过后，若项目开启了金丝雀灰度策略，进入 Stage 2 5% 灰度分流与自动回滚守护！
+        if (Boolean.TRUE.equals(project.getCanaryEnabled())) {
+            PipelineRun canaryStageUpdate = new PipelineRun();
+            canaryStageUpdate.setId(runId);
+            canaryStageUpdate.setStatus(PipelineStatus.CANARY_RUNNING);
+            pipelineRunMapper.updateById(canaryStageUpdate);
+
+            CanaryRelease canaryOutcome = canaryReleaseService.runPipelineCanaryStage(
+                    runId, project, line -> sseLogBroadcaster.broadcast(runId, line));
+
+            if (canaryOutcome != null && CanaryStatus.ROLLED_BACK.equals(canaryOutcome.getStatus())) {
+                String rollbackSummary = String.format(
+                        "金丝雀灰度自动回滚 [%s -> %s]：%s\n"
+                                + "流量统计：总请求=%d | 基线Stable=%d (错误=%d) | 金丝雀Canary=%d (5xx错误=%d, 错误率=%.2f%%, 阈值=%.2f%%)\n"
+                                + "异常堆栈采样：%s",
+                        canaryOutcome.getCanaryVersion(), canaryOutcome.getStableVersion(),
+                        canaryOutcome.getRollbackReason(),
+                        canaryOutcome.getTotalRequests(), canaryOutcome.getStableRequests(), canaryOutcome.getStableErrors(),
+                        canaryOutcome.getCanaryRequests(), canaryOutcome.getCanaryErrors(),
+                        canaryOutcome.getCanaryErrorRate(), canaryOutcome.getErrorThresholdPct(),
+                        canaryOutcome.getSampleErrorLog() != null ? canaryOutcome.getSampleErrorLog() : "(人工触发回滚)");
+
+                markRunTerminal(runId, PipelineStatus.ROLLED_BACK, phaseStartTime, priorDurationMs, rollbackSummary);
+                runAndSaveAiDiagnosis(runId, project, null, rollbackSummary, workDir);
+
+                sseLogBroadcaster.broadcast(runId,
+                        String.format("=== [MiniHarness] 流水线 #%d 已完成故障自动回滚止血: ROLLED_BACK ===", runId));
+                return PipelineStatus.ROLLED_BACK;
             }
         }
 
@@ -309,16 +340,13 @@ public class PipelineAsyncExecutor {
         pipelineRunMapper.updateById(successUpdate);
 
         sseLogBroadcaster.broadcast(runId,
-                String.format("=== [MiniHarness] 流水线 #%d 全部完成: SUCCESS (累计执行耗时 %dms) ===",
+                String.format("=== [MiniHarness] 流水线 #%d 全部完成: SUCCESS (累计耗时 %dms) ===",
                         runId, totalDurationMs));
-        log.info("[流水线成功] runId={}, 共完成 {} 个步骤, 累计执行耗时={}ms",
+        log.info("[流水线成功] runId={}, 共完成 {} 个步骤, 累计耗时={}ms",
                 runId, totalSteps, totalDurationMs);
         return PipelineStatus.SUCCESS;
     }
 
-    /**
-     * 无阻塞持久化人工审批挂起：落库审批单 + 更新主表与当前步骤为 WAITING_APPROVAL，随后工作线程立即返回线程池
-     */
     private void suspendForApproval(Long runId,
                                     PipelineStep targetStep,
                                     int stepOrder,
@@ -359,9 +387,6 @@ public class PipelineAsyncExecutor {
                         gateType, ticket.getId(), stepOrder, reason));
         sseLogBroadcaster.broadcast(runId,
                 "⏸ [零线程阻塞] 当前异步执行线程已归还线程池，请在控制台审批卡片提交「批准放行」或「驳回终止」！");
-
-        log.info("[流水线进入审批挂起] runId={}, approvalId={}, gateType={}, stepOrder={}, 工作线程即将释放",
-                runId, ticket.getId(), gateType, stepOrder);
     }
 
     private boolean executeSingleStepInSandbox(Long runId,
@@ -382,9 +407,6 @@ public class PipelineAsyncExecutor {
         String networkMode = (stepCfg != null && stepCfg.getNetworkMode() != null && !stepCfg.getNetworkMode().isBlank())
                 ? stepCfg.getNetworkMode().trim()
                 : project.getDockerNetwork();
-
-        log.info("[步骤开始] runId={}, step={}/{} {} | sandbox={} -> cmd: {}",
-                runId, step.getStepOrder(), totalSteps, step.getStepName(), requestedMode, step.getCommand());
 
         sseLogBroadcaster.broadcast(runId,
                 String.format(">>> [步骤 %d/%d] %s | 隔离策略: %s | 执行命令: %s",
@@ -482,7 +504,7 @@ public class PipelineAsyncExecutor {
                                        File workDir) {
         try {
             sseLogBroadcaster.broadcast(runId, "");
-            sseLogBroadcaster.broadcast(runId, "--- [AI 智能排障与治理助教] 正在结合门禁上下文与日志生成处置建议... ---");
+            sseLogBroadcaster.broadcast(runId, "--- [AI 智能排障与灰度复盘助教] 正在生成根因分析与处置报告... ---");
 
             String diagnosis = aiDiagnosisService.diagnoseFailure(project, failedStep, errorSummary, workDir);
 
@@ -531,33 +553,24 @@ public class PipelineAsyncExecutor {
         return sb.toString().trim();
     }
 
-    private void markRunBlocked(Long runId, LocalDateTime startTime, String blockMsg) {
-        LocalDateTime endTime = LocalDateTime.now();
-        long durationMs = Math.max(0L, Duration.between(startTime, endTime).toMillis());
-
-        PipelineRun blockedUpdate = new PipelineRun();
-        blockedUpdate.setId(runId);
-        blockedUpdate.setStatus(PipelineStatus.BLOCKED);
-        blockedUpdate.setEndTime(endTime);
-        blockedUpdate.setDurationMs(durationMs);
-        blockedUpdate.setErrorSummary(blockMsg);
-        pipelineRunMapper.updateById(blockedUpdate);
-        log.warn("[流水线被门禁阻断] runId={}, 原因={}", runId, blockMsg);
-    }
-
-    private void markRunFailed(Long runId, LocalDateTime phaseStartTime, long priorDurationMs, String errorMsg) {
+    private void markRunTerminal(Long runId,
+                                 String terminalStatus,
+                                 LocalDateTime phaseStartTime,
+                                 long priorDurationMs,
+                                 String errorMsg) {
         LocalDateTime endTime = LocalDateTime.now();
         long durationMs = priorDurationMs + Math.max(0L, Duration.between(phaseStartTime, endTime).toMillis());
 
-        PipelineRun failedUpdate = new PipelineRun();
-        failedUpdate.setId(runId);
-        failedUpdate.setStatus(PipelineStatus.FAILED);
-        failedUpdate.setEndTime(endTime);
-        failedUpdate.setDurationMs(durationMs);
-        failedUpdate.setErrorSummary(errorMsg);
-        pipelineRunMapper.updateById(failedUpdate);
+        PipelineRun update = new PipelineRun();
+        update.setId(runId);
+        update.setStatus(terminalStatus);
+        update.setEndTime(endTime);
+        update.setDurationMs(durationMs);
+        update.setErrorSummary(errorMsg);
+        pipelineRunMapper.updateById(update);
 
-        log.warn("[流水线失败] runId={}, 累计耗时={}ms, 摘要={}", runId, durationMs, errorMsg);
+        log.warn("[流水线异常/阻断/回滚收敛] runId={}, status={}, 耗时={}ms, 摘要={}",
+                runId, terminalStatus, durationMs, errorMsg);
     }
 
     private void finishSseLifecycle(Long runId, String state) {

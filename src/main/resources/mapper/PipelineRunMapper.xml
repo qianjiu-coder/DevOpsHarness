@@ -63,13 +63,14 @@
           AND status = #{expectedStatus}
     </update>
 
+    <!-- Week 3 增强：若服务在 CANARY_RUNNING 期间重启，按 Fail-Safe 安全兜底原则自动收敛为 ROLLED_BACK -->
     <update id="recoverStaleRuns">
         UPDATE t_pipeline_run
-        SET status = 'FAILED',
+        SET status = CASE WHEN status = 'CANARY_RUNNING' THEN 'ROLLED_BACK' ELSE 'FAILED' END,
             error_summary = #{errorSummary},
-            ai_diagnosis = '【系统自愈补偿】检测到服务在构建执行期间发生重启或异常停机，工作线程已终止（WAITING_APPROVAL 审批挂起单据不受影响），请重新触发构建。',
+            ai_diagnosis = '【系统自愈补偿】检测到服务在运行期间发生重启或异常停机：构建中任务已收敛为 FAILED，灰度观测中任务已按 Fail-Safe 原则自动切零回滚为 ROLLED_BACK（WAITING_APPROVAL 审批挂起单据保留不受影响）。',
             end_time = #{endTime}
-        WHERE status IN ('PENDING', 'RUNNING')
+        WHERE status IN ('PENDING', 'RUNNING', 'CANARY_RUNNING')
     </update>
 
 </mapper>
