@@ -3,7 +3,7 @@ package com.xfg.harness.dto;
 import jakarta.validation.constraints.NotBlank;
 
 /**
- * 新增或修改项目的请求参数 DTO (Week 3 向后兼容扩展 5% 灰度权重、错误率阈值与版本标识)
+ * 新增或修改项目的请求参数 DTO (支持真 Git 检出、真双端口服务进程部署与真 HTTP 反代灰度配置)
  */
 public class ProjectSaveReq {
 
@@ -14,6 +14,10 @@ public class ProjectSaveReq {
 
     @NotBlank(message = "本机工作目录 workDir 不能为空")
     private String workDir;
+
+    private String gitRepoUrl;
+    private String gitBranch;
+    private String webhookSecret;
 
     @NotBlank(message = "构建步骤配置 stepsConfig 不能为空")
     private String stepsConfig;
@@ -26,172 +30,120 @@ public class ProjectSaveReq {
     private String dockerMemLimit;
     private String dockerNetwork;
 
-    /** Week 3: 是否开启金丝雀灰度发布 (默认 false) */
+    /** 真双端口进程部署与七层 HTTP 反代配置 */
+    private Boolean deployEnabled;
+    private String artifactPath;
+    private String serviceArgs;
+    private Integer stablePort;
+    private Integer canaryPort;
+    private String stableUrl;
+    private String canaryUrl;
+    private String healthCheckPath;
+    private String canaryProbePath;
+    private String rollbackCmd;
+
     private Boolean canaryEnabled;
-    /** Week 3: 初始金丝雀分流百分比 (默认 5) */
     private Integer canaryWeight;
-    /** Week 3: 报错率自动回滚红线百分比 (默认 10.0) */
     private Double errorThresholdPct;
-    /** Week 3: 触发熔断最小灰度样本数 (默认 5) */
     private Integer minSampleSize;
-    /** Week 3: 灰度自动观测时长秒数 (默认 8) */
     private Integer canaryObserveSeconds;
-    /** Week 3: 当前稳定基线版本 (默认 v1.0.0-stable) */
     private String stableVersion;
-    /** Week 3: 待灰度新版本 (默认 v1.1.0-canary) */
     private String canaryVersion;
-    /** Week 3: 演练故障注入率 0~100 (默认 0) */
     private Integer mockCanaryFaultRate;
 
-    public String getName() {
-        return name;
-    }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public void setName(String name) {
-        this.name = name;
-    }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
 
-    public String getDescription() {
-        return description;
-    }
+    public String getWorkDir() { return workDir; }
+    public void setWorkDir(String workDir) { this.workDir = workDir; }
 
-    public void setDescription(String description) {
-        this.description = description;
-    }
+    public String getGitRepoUrl() { return gitRepoUrl; }
+    public void setGitRepoUrl(String gitRepoUrl) { this.gitRepoUrl = gitRepoUrl; }
 
-    public String getWorkDir() {
-        return workDir;
-    }
+    public String getGitBranch() { return gitBranch; }
+    public void setGitBranch(String gitBranch) { this.gitBranch = gitBranch; }
 
-    public void setWorkDir(String workDir) {
-        this.workDir = workDir;
-    }
+    public String getWebhookSecret() { return webhookSecret; }
+    public void setWebhookSecret(String webhookSecret) { this.webhookSecret = webhookSecret; }
 
-    public String getStepsConfig() {
-        return stepsConfig;
-    }
+    public String getStepsConfig() { return stepsConfig; }
+    public void setStepsConfig(String stepsConfig) { this.stepsConfig = stepsConfig; }
 
-    public void setStepsConfig(String stepsConfig) {
-        this.stepsConfig = stepsConfig;
-    }
+    public String getEnvType() { return envType; }
+    public void setEnvType(String envType) { this.envType = envType; }
 
-    public String getEnvType() {
-        return envType;
-    }
+    public Boolean getRequireApproval() { return requireApproval; }
+    public void setRequireApproval(Boolean requireApproval) { this.requireApproval = requireApproval; }
 
-    public void setEnvType(String envType) {
-        this.envType = envType;
-    }
+    public String getSandboxMode() { return sandboxMode; }
+    public void setSandboxMode(String sandboxMode) { this.sandboxMode = sandboxMode; }
 
-    public Boolean getRequireApproval() {
-        return requireApproval;
-    }
+    public String getDockerImage() { return dockerImage; }
+    public void setDockerImage(String dockerImage) { this.dockerImage = dockerImage; }
 
-    public void setRequireApproval(Boolean requireApproval) {
-        this.requireApproval = requireApproval;
-    }
+    public String getDockerCpuLimit() { return dockerCpuLimit; }
+    public void setDockerCpuLimit(String dockerCpuLimit) { this.dockerCpuLimit = dockerCpuLimit; }
 
-    public String getSandboxMode() {
-        return sandboxMode;
-    }
+    public String getDockerMemLimit() { return dockerMemLimit; }
+    public void setDockerMemLimit(String dockerMemLimit) { this.dockerMemLimit = dockerMemLimit; }
 
-    public void setSandboxMode(String sandboxMode) {
-        this.sandboxMode = sandboxMode;
-    }
+    public String getDockerNetwork() { return dockerNetwork; }
+    public void setDockerNetwork(String dockerNetwork) { this.dockerNetwork = dockerNetwork; }
 
-    public String getDockerImage() {
-        return dockerImage;
-    }
+    public Boolean getDeployEnabled() { return deployEnabled; }
+    public void setDeployEnabled(Boolean deployEnabled) { this.deployEnabled = deployEnabled; }
 
-    public void setDockerImage(String dockerImage) {
-        this.dockerImage = dockerImage;
-    }
+    public String getArtifactPath() { return artifactPath; }
+    public void setArtifactPath(String artifactPath) { this.artifactPath = artifactPath; }
 
-    public String getDockerCpuLimit() {
-        return dockerCpuLimit;
-    }
+    public String getServiceArgs() { return serviceArgs; }
+    public void setServiceArgs(String serviceArgs) { this.serviceArgs = serviceArgs; }
 
-    public void setDockerCpuLimit(String dockerCpuLimit) {
-        this.dockerCpuLimit = dockerCpuLimit;
-    }
+    public Integer getStablePort() { return stablePort; }
+    public void setStablePort(Integer stablePort) { this.stablePort = stablePort; }
 
-    public String getDockerMemLimit() {
-        return dockerMemLimit;
-    }
+    public Integer getCanaryPort() { return canaryPort; }
+    public void setCanaryPort(Integer canaryPort) { this.canaryPort = canaryPort; }
 
-    public void setDockerMemLimit(String dockerMemLimit) {
-        this.dockerMemLimit = dockerMemLimit;
-    }
+    public String getStableUrl() { return stableUrl; }
+    public void setStableUrl(String stableUrl) { this.stableUrl = stableUrl; }
 
-    public String getDockerNetwork() {
-        return dockerNetwork;
-    }
+    public String getCanaryUrl() { return canaryUrl; }
+    public void setCanaryUrl(String canaryUrl) { this.canaryUrl = canaryUrl; }
 
-    public void setDockerNetwork(String dockerNetwork) {
-        this.dockerNetwork = dockerNetwork;
-    }
+    public String getHealthCheckPath() { return healthCheckPath; }
+    public void setHealthCheckPath(String healthCheckPath) { this.healthCheckPath = healthCheckPath; }
 
-    public Boolean getCanaryEnabled() {
-        return canaryEnabled;
-    }
+    public String getCanaryProbePath() { return canaryProbePath; }
+    public void setCanaryProbePath(String canaryProbePath) { this.canaryProbePath = canaryProbePath; }
 
-    public void setCanaryEnabled(Boolean canaryEnabled) {
-        this.canaryEnabled = canaryEnabled;
-    }
+    public String getRollbackCmd() { return rollbackCmd; }
+    public void setRollbackCmd(String rollbackCmd) { this.rollbackCmd = rollbackCmd; }
 
-    public Integer getCanaryWeight() {
-        return canaryWeight;
-    }
+    public Boolean getCanaryEnabled() { return canaryEnabled; }
+    public void setCanaryEnabled(Boolean canaryEnabled) { this.canaryEnabled = canaryEnabled; }
 
-    public void setCanaryWeight(Integer canaryWeight) {
-        this.canaryWeight = canaryWeight;
-    }
+    public Integer getCanaryWeight() { return canaryWeight; }
+    public void setCanaryWeight(Integer canaryWeight) { this.canaryWeight = canaryWeight; }
 
-    public Double getErrorThresholdPct() {
-        return errorThresholdPct;
-    }
+    public Double getErrorThresholdPct() { return errorThresholdPct; }
+    public void setErrorThresholdPct(Double errorThresholdPct) { this.errorThresholdPct = errorThresholdPct; }
 
-    public void setErrorThresholdPct(Double errorThresholdPct) {
-        this.errorThresholdPct = errorThresholdPct;
-    }
+    public Integer getMinSampleSize() { return minSampleSize; }
+    public void setMinSampleSize(Integer minSampleSize) { this.minSampleSize = minSampleSize; }
 
-    public Integer getMinSampleSize() {
-        return minSampleSize;
-    }
+    public Integer getCanaryObserveSeconds() { return canaryObserveSeconds; }
+    public void setCanaryObserveSeconds(Integer canaryObserveSeconds) { this.canaryObserveSeconds = canaryObserveSeconds; }
 
-    public void setMinSampleSize(Integer minSampleSize) {
-        this.minSampleSize = minSampleSize;
-    }
+    public String getStableVersion() { return stableVersion; }
+    public void setStableVersion(String stableVersion) { this.stableVersion = stableVersion; }
 
-    public Integer getCanaryObserveSeconds() {
-        return canaryObserveSeconds;
-    }
+    public String getCanaryVersion() { return canaryVersion; }
+    public void setCanaryVersion(String canaryVersion) { this.canaryVersion = canaryVersion; }
 
-    public void setCanaryObserveSeconds(Integer canaryObserveSeconds) {
-        this.canaryObserveSeconds = canaryObserveSeconds;
-    }
-
-    public String getStableVersion() {
-        return stableVersion;
-    }
-
-    public void setStableVersion(String stableVersion) {
-        this.stableVersion = stableVersion;
-    }
-
-    public String getCanaryVersion() {
-        return canaryVersion;
-    }
-
-    public void setCanaryVersion(String canaryVersion) {
-        this.canaryVersion = canaryVersion;
-    }
-
-    public Integer getMockCanaryFaultRate() {
-        return mockCanaryFaultRate;
-    }
-
-    public void setMockCanaryFaultRate(Integer mockCanaryFaultRate) {
-        this.mockCanaryFaultRate = mockCanaryFaultRate;
-    }
+    public Integer getMockCanaryFaultRate() { return mockCanaryFaultRate; }
+    public void setMockCanaryFaultRate(Integer mockCanaryFaultRate) { this.mockCanaryFaultRate = mockCanaryFaultRate; }
 }

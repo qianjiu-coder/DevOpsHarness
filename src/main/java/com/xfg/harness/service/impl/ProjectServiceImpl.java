@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 项目配置业务实现类 (Week 3 扩展金丝雀灰度权重、SLO 阈值与版本基线规范化校验)
+ * 项目配置业务实现类 (支持真 Git 仓库参数、双端口部署参数与七层 HTTP 反代上游校验)
  */
 @Service
 public class ProjectServiceImpl implements ProjectService {
@@ -54,7 +54,11 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public Project updateProject(Long id, ProjectSaveReq req) {
-        getProjectById(id);
+        Project current = getProjectById(id);
+        Project duplicate = projectMapper.selectByName(req.getName().trim());
+        if (duplicate != null && !duplicate.getId().equals(current.getId())) {
+            throw new IllegalArgumentException("项目名称已被其他项目占用: " + req.getName());
+        }
         Project update = new Project();
         update.setId(id);
         fillAndNormalizeProject(update, req);
@@ -72,39 +76,63 @@ public class ProjectServiceImpl implements ProjectService {
         target.setName(req.getName().trim());
         target.setDescription(req.getDescription());
         target.setWorkDir(req.getWorkDir().trim());
+        target.setGitRepoUrl(req.getGitRepoUrl() != null && !req.getGitRepoUrl().isBlank()
+                ? req.getGitRepoUrl().trim() : null);
+        target.setGitBranch(req.getGitBranch() != null && !req.getGitBranch().isBlank()
+                ? req.getGitBranch().trim() : "master");
+        target.setWebhookSecret(req.getWebhookSecret() != null && !req.getWebhookSecret().isBlank()
+                ? req.getWebhookSecret().trim() : null);
         target.setStepsConfig(req.getStepsConfig().trim());
 
         String env = (req.getEnvType() == null || req.getEnvType().isBlank())
                 ? "DEV" : req.getEnvType().trim().toUpperCase();
         if (!ALLOWED_ENVS.contains(env)) {
-            throw new IllegalArgumentException("不支持的发布环境类型: " + env + "（仅支持 DEV / STAGING / PROD）");
+            throw new IllegalArgumentException("不支持的发布环境类型: " + env);
         }
         target.setEnvType(env);
         target.setRequireApproval(Boolean.TRUE.equals(req.getRequireApproval()));
         target.setSandboxMode(SandboxMode.normalize(req.getSandboxMode()));
 
-        String image = (req.getDockerImage() == null || req.getDockerImage().isBlank())
-                ? DEFAULT_DOCKER_IMAGE : req.getDockerImage().trim();
-        target.setDockerImage(image);
-
-        String cpu = (req.getDockerCpuLimit() == null || req.getDockerCpuLimit().isBlank())
-                ? "1.0" : req.getDockerCpuLimit().trim();
-        target.setDockerCpuLimit(cpu);
-
-        String mem = (req.getDockerMemLimit() == null || req.getDockerMemLimit().isBlank())
-                ? "512m" : req.getDockerMemLimit().trim();
-        target.setDockerMemLimit(mem);
+        target.setDockerImage((req.getDockerImage() == null || req.getDockerImage().isBlank())
+                ? DEFAULT_DOCKER_IMAGE : req.getDockerImage().trim());
+        target.setDockerCpuLimit((req.getDockerCpuLimit() == null || req.getDockerCpuLimit().isBlank())
+                ? "1.0" : req.getDockerCpuLimit().trim());
+        target.setDockerMemLimit((req.getDockerMemLimit() == null || req.getDockerMemLimit().isBlank())
+                ? "512m" : req.getDockerMemLimit().trim());
 
         String net = (req.getDockerNetwork() == null || req.getDockerNetwork().isBlank())
                 ? "bridge" : req.getDockerNetwork().trim().toLowerCase();
         if (!ALLOWED_NETWORKS.contains(net)) {
-            throw new IllegalArgumentException("不支持的容器网络隔离模式: " + net + "（仅支持 bridge / none）");
+            throw new IllegalArgumentException("不支持的容器网络隔离模式: " + net);
         }
         target.setDockerNetwork(net);
 
-        // Week 3 金丝雀灰度策略字段规范化
-        target.setCanaryEnabled(Boolean.TRUE.equals(req.getCanaryEnabled()));
+        // 真双端口进程部署与 HTTP 反代上游参数
+        target.setDeployEnabled(Boolean.TRUE.equals(req.getDeployEnabled()));
+        target.setArtifactPath((req.getArtifactPath() == null || req.getArtifactPath().isBlank())
+                ? "target/demo-order-service.jar" : req.getArtifactPath().trim());
+        target.setServiceArgs(req.getServiceArgs() != null ? req.getServiceArgs().trim() : "");
 
+        int sPort = req.getStablePort() != null ? req.getStablePort() : 9081;
+        int cPort = req.getCanaryPort() != null ? req.getCanaryPort() : 9082;
+        if (Boolean.TRUE.equals(target.getDeployEnabled()) && sPort == cPort) {
+            throw new IllegalArgumentException("稳定版实例端口 stablePort 与金丝雀端口 canaryPort 不能相同");
+        }
+        target.setStablePort(sPort);
+        target.setCanaryPort(cPort);
+
+        target.setStableUrl((req.getStableUrl() == null || req.getStableUrl().isBlank())
+                ? ("http://127.0.0.1:" + sPort) : req.getStableUrl().trim());
+        target.setCanaryUrl((req.getCanaryUrl() == null || req.getCanaryUrl().isBlank())
+                ? ("http://127.0.0.1:" + cPort) : req.getCanaryUrl().trim());
+        target.setHealthCheckPath((req.getHealthCheckPath() == null || req.getHealthCheckPath().isBlank())
+                ? "/health" : req.getHealthCheckPath().trim());
+        target.setCanaryProbePath((req.getCanaryProbePath() == null || req.getCanaryProbePath().isBlank())
+                ? "/api/orders/quote?sku=SKU_101&qty=2" : req.getCanaryProbePath().trim());
+        target.setRollbackCmd(req.getRollbackCmd() != null && !req.getRollbackCmd().isBlank()
+                ? req.getRollbackCmd().trim() : null);
+
+        target.setCanaryEnabled(Boolean.TRUE.equals(req.getCanaryEnabled()));
         int weight = req.getCanaryWeight() != null ? req.getCanaryWeight() : 5;
         if (weight < 1 || weight > 100) {
             throw new IllegalArgumentException("灰度分流比例 canaryWeight 必须在 1~100 之间");
@@ -118,23 +146,15 @@ public class ProjectServiceImpl implements ProjectService {
         target.setErrorThresholdPct(threshold);
 
         int minSample = req.getMinSampleSize() != null ? req.getMinSampleSize() : 5;
-        if (minSample < 1) {
-            throw new IllegalArgumentException("最小置信样本数 minSampleSize 必须 >= 1");
-        }
-        target.setMinSampleSize(minSample);
+        target.setMinSampleSize(Math.max(1, minSample));
 
         int observeSec = req.getCanaryObserveSeconds() != null ? req.getCanaryObserveSeconds() : 8;
         target.setCanaryObserveSeconds(Math.max(3, Math.min(observeSec, 300)));
 
-        String stableVer = (req.getStableVersion() == null || req.getStableVersion().isBlank())
-                ? "v1.0.0-stable" : req.getStableVersion().trim();
-        target.setStableVersion(stableVer);
-
-        String canaryVer = (req.getCanaryVersion() == null || req.getCanaryVersion().isBlank())
-                ? "v1.1.0-canary" : req.getCanaryVersion().trim();
-        target.setCanaryVersion(canaryVer);
-
-        int faultRate = req.getMockCanaryFaultRate() != null ? req.getMockCanaryFaultRate() : 0;
-        target.setMockCanaryFaultRate(Math.max(0, Math.min(faultRate, 100)));
+        target.setStableVersion((req.getStableVersion() == null || req.getStableVersion().isBlank())
+                ? "v1.0.0" : req.getStableVersion().trim());
+        target.setCanaryVersion((req.getCanaryVersion() == null || req.getCanaryVersion().isBlank())
+                ? "v1.1.0" : req.getCanaryVersion().trim());
+        target.setMockCanaryFaultRate(req.getMockCanaryFaultRate() != null ? req.getMockCanaryFaultRate() : 0);
     }
 }

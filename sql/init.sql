@@ -1,7 +1,8 @@
 -- =====================================================================
--- MiniHarness (轻量级 AI 辅助软件交付、策略门禁与灰度回滚平台) - 全量初始化脚本 (Week 1 ~ Week 3)
--- 适用版本: MySQL 8.0+ (兼容 MySQL 5.7+)
+-- MiniHarness (AI 辅助持续集成、策略门禁与真七层反代灰度回滚平台) - 全量数据库初始化脚本
 -- =====================================================================
+
+SET NAMES utf8mb4;
 
 CREATE DATABASE IF NOT EXISTS `mini_harness`
   DEFAULT CHARACTER SET utf8mb4
@@ -20,9 +21,12 @@ DROP TABLE IF EXISTS `t_project`;
 -- ----------------------------
 CREATE TABLE `t_project` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-  `name` VARCHAR(64) NOT NULL COMMENT '项目名称，如 order-service',
+  `name` VARCHAR(64) NOT NULL COMMENT '项目唯一标识名，如 order-pricing-service',
   `description` VARCHAR(255) DEFAULT NULL COMMENT '项目简要描述',
-  `work_dir` VARCHAR(255) NOT NULL COMMENT '本机项目工作目录，如 D:/xfg/Harness',
+  `work_dir` VARCHAR(255) NOT NULL COMMENT '本机项目工作目录',
+  `git_repo_url` VARCHAR(255) DEFAULT NULL COMMENT 'Git仓库克隆地址(为空则直接使用本地workDir仓库)',
+  `git_branch` VARCHAR(64) NOT NULL DEFAULT 'master' COMMENT '目标Git分支',
+  `webhook_secret` VARCHAR(128) DEFAULT NULL COMMENT 'Git Webhook验签密钥(支持HMAC-SHA256与Token)',
   `steps_config` TEXT NOT NULL COMMENT '构建步骤JSON数组',
   `env_type` VARCHAR(16) NOT NULL DEFAULT 'DEV' COMMENT '目标发布环境: DEV / STAGING / PROD',
   `require_approval` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '项目级强制人工审批开关: 0-否, 1-是',
@@ -31,14 +35,24 @@ CREATE TABLE `t_project` (
   `docker_cpu_limit` VARCHAR(16) NOT NULL DEFAULT '1.0' COMMENT 'Docker容器CPU核数上限(--cpus)',
   `docker_mem_limit` VARCHAR(16) NOT NULL DEFAULT '512m' COMMENT 'Docker容器内存上限(--memory)',
   `docker_network` VARCHAR(32) NOT NULL DEFAULT 'bridge' COMMENT 'Docker网络隔离模式: bridge / none',
+  `deploy_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '构建成功后是否拉起真实服务进程: 0-仅构建, 1-真进程部署',
+  `artifact_path` VARCHAR(255) DEFAULT 'target/demo-order-service.jar' COMMENT '构建产物Jar相对路径',
+  `service_args` VARCHAR(255) DEFAULT NULL COMMENT '目标服务进程附加启动参数(如JVM参数)',
+  `stable_port` INT NOT NULL DEFAULT 9081 COMMENT '稳定基线实例监听端口',
+  `canary_port` INT NOT NULL DEFAULT 9082 COMMENT '金丝雀新实例监听端口',
+  `stable_url` VARCHAR(255) NOT NULL DEFAULT 'http://127.0.0.1:9081' COMMENT '基线实例真实HTTP反代上游地址',
+  `canary_url` VARCHAR(255) NOT NULL DEFAULT 'http://127.0.0.1:9082' COMMENT '金丝雀实例真实HTTP反代上游地址',
+  `health_check_path` VARCHAR(128) NOT NULL DEFAULT '/health' COMMENT '实例真实HTTP健康检查路径',
+  `canary_probe_path` VARCHAR(255) NOT NULL DEFAULT '/api/orders/quote?sku=SKU_101&qty=2' COMMENT '灰度期真实HTTP业务验证路径',
+  `rollback_cmd` VARCHAR(500) DEFAULT NULL COMMENT '回滚时附加执行的自定义清理命令',
   `canary_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用金丝雀灰度发布: 0-否, 1-是',
   `canary_weight` INT NOT NULL DEFAULT 5 COMMENT '初始金丝雀灰度分流比例(1~50，默认5%)',
   `error_threshold_pct` DOUBLE NOT NULL DEFAULT 10.0 COMMENT '触发自动回滚的灰度报错率红线百分比',
   `min_sample_size` INT NOT NULL DEFAULT 5 COMMENT '触发错误率熔断判定的最小灰度样本请求数',
   `canary_observe_seconds` INT NOT NULL DEFAULT 8 COMMENT '灰度自动流量观测窗口时长(秒)',
-  `stable_version` VARCHAR(64) NOT NULL DEFAULT 'v1.0.0-stable' COMMENT '当前线上基线稳定版本号',
-  `canary_version` VARCHAR(64) NOT NULL DEFAULT 'v1.1.0-canary' COMMENT '待灰度验证的新版本号',
-  `mock_canary_fault_rate` INT NOT NULL DEFAULT 0 COMMENT '灰度演练故障注入率(0~100%)',
+  `stable_version` VARCHAR(64) NOT NULL DEFAULT 'v1.0.0' COMMENT '当前线上基线稳定版本号',
+  `canary_version` VARCHAR(64) NOT NULL DEFAULT 'v1.1.0' COMMENT '待灰度验证的新版本号',
+  `mock_canary_fault_rate` INT NOT NULL DEFAULT 0 COMMENT '保留兼容列(已废弃模拟桩，改用真实HTTP进程状态码)',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -52,10 +66,13 @@ CREATE TABLE `t_pipeline_run` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '运行ID (runId)',
   `project_id` BIGINT NOT NULL COMMENT '关联 t_project.id',
   `status` VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '运行状态: PENDING / RUNNING / WAITING_APPROVAL / CANARY_RUNNING / ROLLED_BACK / BLOCKED / REJECTED / SUCCESS / FAILED',
-  `trigger_by` VARCHAR(32) NOT NULL DEFAULT 'MANUAL' COMMENT '触发方式: MANUAL / WEBHOOK',
+  `trigger_by` VARCHAR(64) NOT NULL DEFAULT 'MANUAL' COMMENT '触发来源: MANUAL / WEBHOOK:user',
+  `git_branch` VARCHAR(64) DEFAULT NULL COMMENT '本次构建检出的Git分支',
+  `git_commit_sha` VARCHAR(64) DEFAULT NULL COMMENT '本次构建真实Git Commit短SHA',
+  `git_commit_msg` VARCHAR(255) DEFAULT NULL COMMENT '本次构建最新Git提交说明',
   `env_type` VARCHAR(16) NOT NULL DEFAULT 'DEV' COMMENT '本次运行环境快照: DEV / STAGING / PROD',
   `sandbox_mode` VARCHAR(24) NOT NULL DEFAULT 'HOST' COMMENT '本次运行沙箱模式快照',
-  `current_step_order` INT NOT NULL DEFAULT 0 COMMENT '当前推进/挂起所在的步骤序号(从1开始)',
+  `current_step_order` INT NOT NULL DEFAULT 0 COMMENT '当前推进/挂起所在的步骤序号',
   `policy_decision` VARCHAR(24) NOT NULL DEFAULT 'PASS' COMMENT '责任链门禁裁决: PASS / REQUIRE_APPROVAL / BLOCK',
   `policy_report` TEXT DEFAULT NULL COMMENT '责任链各节点策略校验明细JSON',
   `duration_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '总耗时(毫秒)',
@@ -75,15 +92,15 @@ CREATE TABLE `t_pipeline_run` (
 CREATE TABLE `t_pipeline_step` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '步骤记录ID',
   `run_id` BIGINT NOT NULL COMMENT '关联 t_pipeline_run.id',
-  `step_order` INT NOT NULL COMMENT '步骤执行顺序: 1, 2, 3...',
+  `step_order` INT NOT NULL COMMENT '步骤执行顺序',
   `step_name` VARCHAR(64) NOT NULL COMMENT '步骤名称',
   `command` VARCHAR(500) NOT NULL COMMENT '实际执行的业务构建命令',
-  `require_approval` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '步前人工审批卡点: 0-否, 1-是',
-  `sandbox_mode` VARCHAR(24) NOT NULL DEFAULT 'HOST' COMMENT '实际执行隔离模式: HOST / DOCKER / DOCKER_FALLBACK',
+  `require_approval` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '步前人工审批卡点',
+  `sandbox_mode` VARCHAR(24) NOT NULL DEFAULT 'HOST' COMMENT '实际执行隔离模式',
   `docker_image` VARCHAR(128) DEFAULT NULL COMMENT '容器模式下使用的镜像',
-  `container_cmd` VARCHAR(1000) DEFAULT NULL COMMENT '实际生成的受控容器执行命令摘要',
-  `status` VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '步骤状态: PENDING / RUNNING / WAITING_APPROVAL / SUCCESS / FAILED / SKIPPED',
-  `exit_code` INT DEFAULT NULL COMMENT '进程退出码 (0代表成功，非0代表失败)',
+  `container_cmd` VARCHAR(1000) DEFAULT NULL COMMENT '受控容器执行命令摘要',
+  `status` VARCHAR(32) NOT NULL DEFAULT 'PENDING' COMMENT '步骤状态',
+  `exit_code` INT DEFAULT NULL COMMENT '进程退出码',
   `log_content` LONGTEXT DEFAULT NULL COMMENT '该步骤完整控制台输出日志',
   `duration_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '步骤耗时(毫秒)',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -98,8 +115,8 @@ CREATE TABLE `t_pipeline_approval` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '审批单ID',
   `run_id` BIGINT NOT NULL COMMENT '关联 t_pipeline_run.id',
   `step_order` INT NOT NULL DEFAULT 1 COMMENT '挂起断点对应的步骤序号',
-  `gate_type` VARCHAR(24) NOT NULL DEFAULT 'POLICY_GATE' COMMENT '卡点类型: POLICY_GATE / STEP_GATE',
-  `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '审批状态: PENDING / APPROVED / REJECTED / EXPIRED',
+  `gate_type` VARCHAR(24) NOT NULL DEFAULT 'POLICY_GATE' COMMENT '卡点类型',
+  `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '审批状态',
   `suspend_reason` VARCHAR(500) NOT NULL COMMENT '触发挂起的原因描述',
   `approver` VARCHAR(64) DEFAULT NULL COMMENT '审批操作人',
   `approval_comment` VARCHAR(500) DEFAULT NULL COMMENT '审批意见或驳回理由',
@@ -112,7 +129,7 @@ CREATE TABLE `t_pipeline_approval` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='流水线人工审批挂起与审计表';
 
 -- ----------------------------
--- 5. 金丝雀灰度发布单与实时健康指标审计表 (t_canary_release)
+-- 5. 金丝雀灰度发布单与真实双实例反代指标表 (t_canary_release)
 -- ----------------------------
 CREATE TABLE `t_canary_release` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '灰度发布单ID',
@@ -120,20 +137,24 @@ CREATE TABLE `t_canary_release` (
   `project_id` BIGINT NOT NULL COMMENT '关联 t_project.id',
   `stable_version` VARCHAR(64) NOT NULL COMMENT '基线稳定版标识',
   `canary_version` VARCHAR(64) NOT NULL COMMENT '金丝雀新版标识',
+  `stable_url` VARCHAR(255) DEFAULT NULL COMMENT '基线实例真实HTTP上游地址',
+  `canary_url` VARCHAR(255) DEFAULT NULL COMMENT '金丝雀实例真实HTTP上游地址',
+  `stable_pid` BIGINT DEFAULT NULL COMMENT '基线实例真实操作系统PID',
+  `canary_pid` BIGINT DEFAULT NULL COMMENT '金丝雀实例真实操作系统PID',
   `initial_weight` INT NOT NULL DEFAULT 5 COMMENT '初始灰度分流百分比(默认5%)',
-  `canary_weight` INT NOT NULL DEFAULT 5 COMMENT '当前生效灰度分流百分比(回滚置0，全量转正置100)',
+  `canary_weight` INT NOT NULL DEFAULT 5 COMMENT '当前生效灰度分流百分比',
   `error_threshold_pct` DOUBLE NOT NULL DEFAULT 10.0 COMMENT '报错率自动回滚红线百分比',
   `min_sample_size` INT NOT NULL DEFAULT 5 COMMENT '最小置信样本请求数',
   `status` VARCHAR(24) NOT NULL DEFAULT 'CANARY_RUNNING' COMMENT '灰度状态: CANARY_RUNNING / PROMOTED / ROLLED_BACK',
-  `total_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '观测窗口总请求数',
-  `stable_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '路由至基线稳定版请求数',
-  `stable_errors` BIGINT NOT NULL DEFAULT 0 COMMENT '基线稳定版报错数',
-  `canary_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '路由至金丝雀新版请求数',
-  `canary_errors` BIGINT NOT NULL DEFAULT 0 COMMENT '金丝雀新版5xx异常报错数',
-  `canary_error_rate` DOUBLE NOT NULL DEFAULT 0.0 COMMENT '金丝雀实时错误率百分比(0~100)',
-  `canary_avg_latency_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '金丝雀平均响应延迟(ms)',
+  `total_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '真实反代转发总请求数',
+  `stable_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '转发至基线实例请求数',
+  `stable_errors` BIGINT NOT NULL DEFAULT 0 COMMENT '基线实例真实HTTP 5xx/连接错误数',
+  `canary_requests` BIGINT NOT NULL DEFAULT 0 COMMENT '转发至金丝雀实例请求数',
+  `canary_errors` BIGINT NOT NULL DEFAULT 0 COMMENT '金丝雀实例真实HTTP 5xx/连接错误数',
+  `canary_error_rate` DOUBLE NOT NULL DEFAULT 0.0 COMMENT '金丝雀真实错误率百分比',
+  `canary_avg_latency_ms` BIGINT NOT NULL DEFAULT 0 COMMENT '金丝雀真实网络往返平均耗时(ms)',
   `rollback_reason` VARCHAR(500) DEFAULT NULL COMMENT '触发自动熔断回滚或人工回滚的原因说明',
-  `sample_error_log` VARCHAR(500) DEFAULT NULL COMMENT '捕获的金丝雀代表性报错堆栈摘要',
+  `sample_error_log` VARCHAR(500) DEFAULT NULL COMMENT '真实捕获的上游HTTP 500响应体或网络异常摘要',
   `start_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '灰度启动时间',
   `end_time` DATETIME DEFAULT NULL COMMENT '灰度转正或回滚完成时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -143,16 +164,41 @@ CREATE TABLE `t_canary_release` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='金丝雀灰度分流与自动回滚审计表';
 
 -- ----------------------------
--- 初始化示例项目数据
+-- 初始化真实可构建、可双端口进程部署、可七层反代灰度的业务微服务项目
 -- ----------------------------
-INSERT INTO `t_project` (`name`, `description`, `work_dir`, `steps_config`, `env_type`, `require_approval`, `sandbox_mode`, `docker_image`)
-VALUES (
-  'mini-harness-self-check',
-  '本机自检示例项目：校验 JDK 与 Maven 编译环境',
-  'D:/xfg/Harness',
-  '[{"name":"检查JDK版本","cmd":"java -version"},{"name":"检查Maven编译","cmd":"mvn test-compile"}]',
-  'DEV',
+INSERT INTO `t_project` (
+  `name`, `description`, `work_dir`, `git_branch`, `webhook_secret`, `steps_config`,
+  `env_type`, `require_approval`, `sandbox_mode`, `docker_image`,
+  `deploy_enabled`, `artifact_path`, `service_args`,
+  `stable_port`, `canary_port`, `stable_url`, `canary_url`,
+  `health_check_path`, `canary_probe_path`,
+  `canary_enabled`, `canary_weight`, `error_threshold_pct`, `min_sample_size`,
+  `canary_observe_seconds`, `stable_version`, `canary_version`
+) VALUES (
+  'order-pricing-service',
+  '订单计费核心微服务（真实编译打包 Jar -> 双端口进程部署 9081/9082 -> 真七层 HTTP 反代 5% 灰度与故障杀进程回滚）',
+  'D:/xfg/Harness/demo-order-service',
+  'master',
+  'harness-prod-secret',
+  '[{"name":"单元测试与可执行Jar打包","cmd":"mvn clean package -B","requireApproval":false}]',
+  'STAGING',
   0,
-  'HOST',
-  'maven:3.9.6-eclipse-temurin-17'
+  'DOCKER_AUTO',
+  'maven:3.9.6-eclipse-temurin-17',
+  1,
+  'target/demo-order-service.jar',
+  '',
+  9081,
+  9082,
+  'http://127.0.0.1:9081',
+  'http://127.0.0.1:9082',
+  '/health',
+  '/api/orders/quote?sku=SKU_101&qty=2',
+  1,
+  5,
+  10.0,
+  5,
+  8,
+  'v1.0.0',
+  'v1.1.0'
 );

@@ -5,9 +5,12 @@
 <mapper namespace="com.xfg.harness.mapper.ProjectMapper">
 
     <sql id="Base_Column_List">
-        id, name, description, work_dir, steps_config,
+        id, name, description, work_dir, git_repo_url, git_branch, webhook_secret, steps_config,
         env_type, require_approval, sandbox_mode, docker_image,
         docker_cpu_limit, docker_mem_limit, docker_network,
+        deploy_enabled, artifact_path, service_args,
+        stable_port, canary_port, stable_url, canary_url,
+        health_check_path, canary_probe_path, rollback_cmd,
         canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
         canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate,
         create_time, update_time
@@ -16,15 +19,21 @@
     <insert id="insert" parameterType="com.xfg.harness.entity.Project"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_project (
-            name, description, work_dir, steps_config,
+            name, description, work_dir, git_repo_url, git_branch, webhook_secret, steps_config,
             env_type, require_approval, sandbox_mode, docker_image,
             docker_cpu_limit, docker_mem_limit, docker_network,
+            deploy_enabled, artifact_path, service_args,
+            stable_port, canary_port, stable_url, canary_url,
+            health_check_path, canary_probe_path, rollback_cmd,
             canary_enabled, canary_weight, error_threshold_pct, min_sample_size,
             canary_observe_seconds, stable_version, canary_version, mock_canary_fault_rate
         ) VALUES (
-            #{name}, #{description}, #{workDir}, #{stepsConfig},
+            #{name}, #{description}, #{workDir}, #{gitRepoUrl}, #{gitBranch}, #{webhookSecret}, #{stepsConfig},
             #{envType}, #{requireApproval}, #{sandboxMode}, #{dockerImage},
             #{dockerCpuLimit}, #{dockerMemLimit}, #{dockerNetwork},
+            #{deployEnabled}, #{artifactPath}, #{serviceArgs},
+            #{stablePort}, #{canaryPort}, #{stableUrl}, #{canaryUrl},
+            #{healthCheckPath}, #{canaryProbePath}, #{rollbackCmd},
             #{canaryEnabled}, #{canaryWeight}, #{errorThresholdPct}, #{minSampleSize},
             #{canaryObserveSeconds}, #{stableVersion}, #{canaryVersion}, #{mockCanaryFaultRate}
         )
@@ -54,6 +63,9 @@
             <if test="name != null and name != ''">name = #{name},</if>
             <if test="description != null">description = #{description},</if>
             <if test="workDir != null and workDir != ''">work_dir = #{workDir},</if>
+            <if test="gitRepoUrl != null">git_repo_url = #{gitRepoUrl},</if>
+            <if test="gitBranch != null and gitBranch != ''">git_branch = #{gitBranch},</if>
+            <if test="webhookSecret != null">webhook_secret = #{webhookSecret},</if>
             <if test="stepsConfig != null and stepsConfig != ''">steps_config = #{stepsConfig},</if>
             <if test="envType != null and envType != ''">env_type = #{envType},</if>
             <if test="requireApproval != null">require_approval = #{requireApproval},</if>
@@ -62,6 +74,16 @@
             <if test="dockerCpuLimit != null and dockerCpuLimit != ''">docker_cpu_limit = #{dockerCpuLimit},</if>
             <if test="dockerMemLimit != null and dockerMemLimit != ''">docker_mem_limit = #{dockerMemLimit},</if>
             <if test="dockerNetwork != null and dockerNetwork != ''">docker_network = #{dockerNetwork},</if>
+            <if test="deployEnabled != null">deploy_enabled = #{deployEnabled},</if>
+            <if test="artifactPath != null and artifactPath != ''">artifact_path = #{artifactPath},</if>
+            <if test="serviceArgs != null">service_args = #{serviceArgs},</if>
+            <if test="stablePort != null">stable_port = #{stablePort},</if>
+            <if test="canaryPort != null">canary_port = #{canaryPort},</if>
+            <if test="stableUrl != null and stableUrl != ''">stable_url = #{stableUrl},</if>
+            <if test="canaryUrl != null and canaryUrl != ''">canary_url = #{canaryUrl},</if>
+            <if test="healthCheckPath != null and healthCheckPath != ''">health_check_path = #{healthCheckPath},</if>
+            <if test="canaryProbePath != null and canaryProbePath != ''">canary_probe_path = #{canaryProbePath},</if>
+            <if test="rollbackCmd != null">rollback_cmd = #{rollbackCmd},</if>
             <if test="canaryEnabled != null">canary_enabled = #{canaryEnabled},</if>
             <if test="canaryWeight != null">canary_weight = #{canaryWeight},</if>
             <if test="errorThresholdPct != null">error_threshold_pct = #{errorThresholdPct},</if>

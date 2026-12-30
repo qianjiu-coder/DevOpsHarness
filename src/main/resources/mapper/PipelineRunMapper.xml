@@ -5,7 +5,7 @@
 <mapper namespace="com.xfg.harness.mapper.PipelineRunMapper">
 
     <sql id="Base_Column_List">
-        id, project_id, status, trigger_by,
+        id, project_id, status, trigger_by, git_branch, git_commit_sha, git_commit_msg,
         env_type, sandbox_mode, current_step_order, policy_decision, policy_report,
         duration_ms, error_summary, ai_diagnosis, start_time, end_time, create_time
     </sql>
@@ -13,11 +13,11 @@
     <insert id="insert" parameterType="com.xfg.harness.entity.PipelineRun"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_pipeline_run (
-            project_id, status, trigger_by, env_type, sandbox_mode,
-            current_step_order, policy_decision, policy_report, start_time
+            project_id, status, trigger_by, git_branch, git_commit_sha, git_commit_msg,
+            env_type, sandbox_mode, current_step_order, policy_decision, policy_report, start_time
         ) VALUES (
-            #{projectId}, #{status}, #{triggerBy}, #{envType}, #{sandboxMode},
-            #{currentStepOrder}, #{policyDecision}, #{policyReport}, #{startTime}
+            #{projectId}, #{status}, #{triggerBy}, #{gitBranch}, #{gitCommitSha}, #{gitCommitMsg},
+            #{envType}, #{sandboxMode}, #{currentStepOrder}, #{policyDecision}, #{policyReport}, #{startTime}
         )
     </insert>
 
@@ -38,6 +38,9 @@
         UPDATE t_pipeline_run
         <set>
             <if test="status != null">status = #{status},</if>
+            <if test="gitBranch != null">git_branch = #{gitBranch},</if>
+            <if test="gitCommitSha != null">git_commit_sha = #{gitCommitSha},</if>
+            <if test="gitCommitMsg != null">git_commit_msg = #{gitCommitMsg},</if>
             <if test="envType != null">env_type = #{envType},</if>
             <if test="sandboxMode != null">sandbox_mode = #{sandboxMode},</if>
             <if test="currentStepOrder != null">current_step_order = #{currentStepOrder},</if>
@@ -63,7 +66,6 @@
           AND status = #{expectedStatus}
     </update>
 
-    <!-- Week 3 增强：若服务在 CANARY_RUNNING 期间重启，按 Fail-Safe 安全兜底原则自动收敛为 ROLLED_BACK -->
     <update id="recoverStaleRuns">
         UPDATE t_pipeline_run
         SET status = CASE WHEN status = 'CANARY_RUNNING' THEN 'ROLLED_BACK' ELSE 'FAILED' END,
