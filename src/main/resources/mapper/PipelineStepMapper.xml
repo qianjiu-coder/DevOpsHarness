@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xfg.harness.mapper.PipelineStepMapper">
+
+    <sql id="Base_Column_List">
+        id, run_id, step_order, step_name, command,
+        status, exit_code, log_content, duration_ms, create_time
+    </sql>
+
+    <insert id="insert" parameterType="com.xfg.harness.entity.PipelineStep"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_pipeline_step (run_id, step_order, step_name, command, status)
+        VALUES (#{runId}, #{stepOrder}, #{stepName}, #{command}, #{status})
+    </insert>
+
+    <select id="selectByRunId" resultType="com.xfg.harness.entity.PipelineStep">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_step
+        WHERE run_id = #{runId}
+        ORDER BY step_order ASC
+    </select>
+
+    <update id="updateById" parameterType="com.xfg.harness.entity.PipelineStep">
+        UPDATE t_pipeline_step
+        <set>
+            <if test="status != null">status = #{status},</if>
+            <if test="exitCode != null">exit_code = #{exitCode},</if>
+            <if test="logContent != null">log_content = #{logContent},</if>
+            <if test="durationMs != null">duration_ms = #{durationMs},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <update id="recoverStaleSteps">
+        UPDATE t_pipeline_step
+        SET status = CASE WHEN status = 'RUNNING' THEN 'FAILED' ELSE 'SKIPPED' END
+        WHERE status IN ('PENDING', 'RUNNING')
+    </update>
+
+</mapper>

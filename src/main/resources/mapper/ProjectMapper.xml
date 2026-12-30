@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xfg.harness.mapper.ProjectMapper">
+
+    <sql id="Base_Column_List">
+        id, name, description, work_dir, steps_config, create_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="com.xfg.harness.entity.Project"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_project (name, description, work_dir, steps_config)
+        VALUES (#{name}, #{description}, #{workDir}, #{stepsConfig})
+    </insert>
+
+    <select id="selectById" resultType="com.xfg.harness.entity.Project">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_project
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByName" resultType="com.xfg.harness.entity.Project">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_project
+        WHERE name = #{name}
+    </select>
+
+    <select id="selectAll" resultType="com.xfg.harness.entity.Project">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_project
+        ORDER BY id DESC
+    </select>
+
+    <update id="updateById" parameterType="com.xfg.harness.entity.Project">
+        UPDATE t_project
+        <set>
+            <if test="name != null and name != ''">name = #{name},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="workDir != null and workDir != ''">work_dir = #{workDir},</if>
+            <if test="stepsConfig != null and stepsConfig != ''">steps_config = #{stepsConfig},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM t_project WHERE id = #{id}
+    </delete>
+
+</mapper>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xfg.harness.mapper.PipelineRunMapper">
+
+    <sql id="Base_Column_List">
+        id, project_id, status, trigger_by, duration_ms,
+        error_summary, ai_diagnosis, start_time, end_time, create_time
+    </sql>
+
+    <insert id="insert" parameterType="com.xfg.harness.entity.PipelineRun"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_pipeline_run (project_id, status, trigger_by, start_time)
+        VALUES (#{projectId}, #{status}, #{triggerBy}, #{startTime})
+    </insert>
+
+    <select id="selectById" resultType="com.xfg.harness.entity.PipelineRun">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_run
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByProjectId" resultType="com.xfg.harness.entity.PipelineRun">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_pipeline_run
+        WHERE project_id = #{projectId}
+        ORDER BY id DESC
+    </select>
+
+    <update id="updateById" parameterType="com.xfg.harness.entity.PipelineRun">
+        UPDATE t_pipeline_run
+        <set>
+            <if test="status != null">status = #{status},</if>
+            <if test="durationMs != null">duration_ms = #{durationMs},</if>
+            <if test="errorSummary != null">error_summary = #{errorSummary},</if>
+            <if test="aiDiagnosis != null">ai_diagnosis = #{aiDiagnosis},</if>
+            <if test="startTime != null">start_time = #{startTime},</if>
+            <if test="endTime != null">end_time = #{endTime},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <update id="recoverStaleRuns">
+        UPDATE t_pipeline_run
+        SET status = 'FAILED',
+            error_summary = #{errorSummary},
+            ai_diagnosis = '【系统自愈补偿】检测到服务在构建执行期间发生重启或异常停机，工作线程已终止，请点击重新触发构建。',
+            end_time = #{endTime}
+        WHERE status IN ('PENDING', 'RUNNING')
+    </update>
+
+</mapper>

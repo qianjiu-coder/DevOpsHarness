@@ -1,0 +1,35 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: mini-harness
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 【启动前请确认】本机 MySQL 端口、库名以及下方的账号密码
+    url: jdbc:mysql://127.0.0.1:3306/mini_harness?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PWD:123456}
+
+mybatis:
+  mapper-locations: classpath*:mapper/*.xml
+  type-aliases-package: com.xfg.harness.entity
+  configuration:
+    # 自动开启数据库下划线命名(work_dir)到 Java 驼峰命名(workDir)映射
+    map-underscore-to-camel-case: true
+    # 开发阶段打印 SQL 语句到控制台，方便排查问题
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# 自定义平台运行与 AI 排障配置 (Day 3 ~ Day 5 使用)
+harness:
+  runner:
+    # 单步骤默认最大超时时间(秒)
+    step-timeout-seconds: 300
+    # Windows 控制台默认字符集 (中文 Windows cmd 默认为 GBK)
+    console-charset: GBK
+  ai:
+    # Day 5 接入大模型排障时开启；未配置 API Key 时可保持 mock-enabled: true 先跑通全流程
+    mock-enabled: true
+    base-url: https://api.deepseek.com/v1/chat/completions
+    api-key: ${AI_API_KEY:}
+    model: deepseek-chat

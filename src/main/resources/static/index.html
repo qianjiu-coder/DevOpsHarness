@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniHarness · AI 辅助软件交付与排障控制台</title>
+    <style>
+        :root {
+            --bg-body: #0b0f19;
+            --bg-panel: #131a2a;
+            --bg-card: #1a2337;
+            --bg-card-hover: #212d47;
+            --bg-terminal: #070a12;
+            --border: #283552;
+            --text-main: #e2e8f0;
+            --text-muted: #8b9bb4;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --purple: #8b5cf6;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg-body);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* 顶部导航栏 */
+        header {
+            height: 58px;
+            background: var(--bg-panel);
+            border-bottom: 1px solid var(--border);
+            padding: 0 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+        .brand-badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(59, 130, 246, 0.18);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            font-weight: 500;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 7px;
+            padding: 7px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.16s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #fff;
+        }
+        button:disabled { opacity: 0.55; cursor: not-allowed; }
+        .btn-primary { background: var(--accent); }
+        .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+        .btn-success { background: var(--success); }
+        .btn-success:hover:not(:disabled) { background: #059669; }
+        .btn-drill {
+            background: linear-gradient(135deg, #d97706, #ef4444);
+            box-shadow: 0 0 14px rgba(239, 68, 68, 0.25);
+        }
+        .btn-drill:hover:not(:disabled) { filter: brightness(1.08); }
+        .btn-ghost {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+        .btn-ghost:hover:not(:disabled) { background: var(--bg-card-hover); }
+
+        /* 主布局 */
+        .workspace {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 330px 1fr;
+            overflow: hidden;
+        }
+
+        /* 左侧项目与构建记录栏 */
+        .sidebar {
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .section-title {
+            padding: 12px 16px 8px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .project-list {
+            padding: 0 12px 10px;
+            overflow-y: auto;
+            max-height: 45%;
+            border-bottom: 1px solid var(--border);
+        }
+        .project-card {
+            background: var(--bg-card);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: 11px 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .project-card:hover { background: var(--bg-card-hover); }
+        .project-card.active {
+            border-color: var(--accent);
+            background: rgba(59, 130, 246, 0.1);
+        }
+        .project-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .project-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+        .project-dir {
+            font-size: 11.5px;
+            color: var(--text-muted);
+            margin-top: 5px;
+            font-family: Consolas, monospace;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .btn-mini-run {
+            padding: 4px 10px;
+            font-size: 12px;
+            border-radius: 6px;
+            background: rgba(16, 185, 129, 0.18);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            flex-shrink: 0;
+        }
+        .btn-mini-run:hover { background: var(--success); color: #fff; }
+
+        .run-list {
+            flex: 1;
+            padding: 0 12px 12px;
+            overflow-y: auto;
+        }
+        .run-item {
+            background: var(--bg-card);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 7px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .run-item:hover { background: var(--bg-card-hover); }
+        .run-item.active { border-color: var(--accent); background: rgba(59, 130, 246, 0.12); }
+        .run-meta { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+
+        /* 状态徽章 */
+        .badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            letter-spacing: 0.4px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .badge-SUCCESS { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .badge-FAILED  { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+        .badge-RUNNING { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); animation: pulse 1.4s infinite; }
+        .badge-PENDING { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+        .badge-SKIPPED { background: rgba(100, 116, 139, 0.14); color: #64748b; border: 1px dashed #475569; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.55; }
+        }
+
+        /* 右侧主控制台 */
+        .main-stage {
+            display: flex;
+            flex-direction: column;
+            padding: 16px 20px;
+            gap: 14px;
+            overflow: hidden;
+        }
+
+        .run-header-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 13px 16px;
+        }
+        .run-header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 11px;
+        }
+        .run-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+        .run-stats { font-size: 12.5px; color: var(--text-muted); }
+
+        /* 横向步骤流水线进度条 */
+        .steps-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+        .step-pill {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 7px 12px;
+            min-width: 170px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .step-pill.SUCCESS { border-color: rgba(16, 185, 129, 0.45); }
+        .step-pill.FAILED  { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.07); }
+        .step-pill.RUNNING { border-color: var(--accent); }
+        .step-pill-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; gap: 8px; }
+        .step-pill-cmd { font-family: Consolas, monospace; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 210px; }
+        .step-arrow { color: var(--text-muted); font-size: 14px; flex-shrink: 0; }
+
+        /* 黑色实时滚动终端 */
+        .terminal-box {
+            flex: 1;
+            background: var(--bg-terminal);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 220px;
+        }
+        .terminal-bar {
+            height: 36px;
+            background: #101624;
+            border-bottom: 1px solid var(--border);
+            padding: 0 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .mac-dots { display: flex; gap: 6px; align-items: center; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .dot-r { background: #ef4444; }
+        .dot-y { background: #f59e0b; }
+        .dot-g { background: #10b981; }
+
+        .terminal-body {
+            flex: 1;
+            padding: 12px 16px;
+            overflow-y: auto;
+            font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+            font-size: 12.8px;
+            line-height: 1.62;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .log-line { margin-bottom: 1px; }
+        .log-banner { color: #a78bfa; font-weight: 700; }
+        .log-step-start { color: #38bdf8; font-weight: 600; margin-top: 6px; }
+        .log-step-ok { color: #34d399; font-weight: 600; }
+        .log-err { color: #f87171; }
+        .log-ai { color: #fbbf24; }
+
+        /* 底部 AI 智能排障卡片 */
+        .ai-card {
+            background: linear-gradient(180deg, rgba(245, 158, 11, 0.1), rgba(19, 26, 42, 0.96));
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 10px;
+            padding: 13px 16px;
+            max-height: 210px;
+            overflow-y: auto;
+            display: none;
+        }
+        .ai-card.visible { display: block; }
+        .ai-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .ai-card-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #fbbf24;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ai-card-content {
+            font-size: 13px;
+            line-height: 1.68;
+            color: #f1f5f9;
+            white-space: pre-wrap;
+        }
+
+        /* 新建项目弹窗 */
+        .modal-mask {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .modal-mask.open { display: flex; }
+        .modal {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            width: 540px;
+            max-width: 92vw;
+            padding: 20px;
+        }
+        .modal h3 { margin-bottom: 14px; font-size: 16px; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 12.5px; color: var(--text-muted); margin-bottom: 5px; }
+        input, textarea {
+            width: 100%;
+            background: var(--bg-terminal);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            padding: 8px 11px;
+            color: var(--text-main);
+            font-size: 13px;
+        }
+        .step-row { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; margin-bottom: 7px; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <span>🚀 MiniHarness</span>
+        <span class="brand-badge">Spring MVC + MyBatis + SSE + AI 排障闭环</span>
+    </div>
+    <div class="header-actions">
+        <button class="btn-drill" id="btnFaultDrill" onclick="runDivZeroFaultDrill()">
+            🧪 一键演练【JUnit 除零 Bug + AI 诊断】
+        </button>
+        <button class="btn-ghost" onclick="openCreateModal()">+ 新建交付项目</button>
+    </div>
+</header>
+
+<div class="workspace">
+    <!-- 左侧栏 -->
+    <aside class="sidebar">
+        <div class="section-title">
+            <span>交付项目列表</span>
+            <span id="projectCount">0</span>
+        </div>
+        <div class="project-list" id="projectList"></div>
+
+        <div class="section-title">
+            <span>构建运行历史</span>
+            <span id="currentProjLabel">未选择</span>
+        </div>
+        <div class="run-list" id="runList"></div>
+    </aside>
+
+    <!-- 右侧主控制台 -->
+    <main class="main-stage">
+        <div class="run-header-card">
+            <div class="run-header-top">
+                <div class="run-title">
+                    <span id="stageRunTitle">请选择左侧项目并点击「构建」</span>
+                    <span id="stageStatusBadge"></span>
+                </div>
+                <div class="run-stats" id="stageRunStats"></div>
+            </div>
+            <div class="steps-bar" id="stepsBar">
+                <div style="font-size:12.5px;color:var(--text-muted);">等待触发构建步骤...</div>
+            </div>
+        </div>
+
+        <div class="terminal-box">
+            <div class="terminal-bar">
+                <div class="mac-dots">
+                    <span class="dot dot-r"></span>
+                    <span class="dot dot-y"></span>
+                    <span class="dot dot-g"></span>
+                    <span style="margin-left:8px;">实时构建控制台 (SSE EventStream)</span>
+                </div>
+                <span id="streamStateLabel">IDLE</span>
+            </div>
+            <div class="terminal-body" id="terminalBody">欢迎使用 MiniHarness 控制台！
+1. 点击左侧任意项目的「▶ 构建」按钮，实时观看本地编译日志流；
+2. 或点击右上角橙红色按钮「🧪 一键演练 JUnit 除零 Bug」，亲眼观看单测报错拦截 + AI 自动生成中文排障报告！</div>
+        </div>
+
+        <div class="ai-card" id="aiCard">
+            <div class="ai-card-header">
+                <div class="ai-card-title">🤖 AI 智能排障助教报告（基于末尾错误堆栈 + Git Diff）</div>
+                <button class="btn-ghost" style="padding:4px 10px;font-size:12px;" id="btnReDiagnose" onclick="reDiagnoseCurrentRun()">
+                    🔄 重新调用 AI 诊断
+                </button>
+            </div>
+            <div class="ai-card-content" id="aiCardContent"></div>
+        </div>
+    </main>
+</div>
+
+<!-- 新建项目弹窗 -->
+<div class="modal-mask" id="createModal">
+    <div class="modal">
+        <h3>新建交付项目配置</h3>
+        <div class="form-group">
+            <label>项目名称 (唯一)</label>
+            <input id="inpProjName" placeholder="例如: order-service-ci">
+        </div>
+        <div class="form-group">
+            <label>项目描述</label>
+            <input id="inpProjDesc" placeholder="例如: 订单微服务每日回归">
+        </div>
+        <div class="form-group">
+            <label>本机工作目录 (workDir)</label>
+            <input id="inpWorkDir" value="D:/xfg/Harness">
+        </div>
+        <div class="form-group">
+            <label>构建步骤列表 (按顺序 Fail-Fast 执行)</label>
+            <div id="modalStepsContainer"></div>
+            <button class="btn-ghost" style="margin-top:4px;padding:5px 10px;font-size:12px;" onclick="addModalStepRow('','')">+ 添加一步</button>
+        </div>
+        <div class="modal-footer">
+            <button class="btn-ghost" onclick="closeCreateModal()">取消</button>
+            <button class="btn-primary" onclick="submitCreateProject()">保存项目</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let projects = [];
+    let selectedProjectId = null;
+    let activeRunId = null;
+    let currentEventSource = null;
+    let stepPollTimer = null;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        await loadProjects();
+        if (projects.length > 0) {
+            await selectProject(projects[0].id);
+        }
+    });
+
+    async function apiFetch(url, options = {}) {
+        const resp = await fetch(url, options);
+        const json = await resp.json();
+        if (json.code !== 200) {
+            throw new Error(json.msg || '请求失败');
+        }
+        return json.data;
+    }
+
+    async function loadProjects() {
+        projects = await apiFetch('/api/projects');
+        document.getElementById('projectCount').textContent = projects.length + ' 个';
+        const container = document.getElementById('projectList');
+        container.innerHTML = '';
+
+        projects.forEach(p => {
+            let stepCount = 0;
+            try { stepCount = JSON.parse(p.stepsConfig).length; } catch (e) {}
+            const div = document.createElement('div');
+            div.className = 'project-card' + (p.id === selectedProjectId ? ' active' : '');
+            div.onclick = () => selectProject(p.id);
+            div.innerHTML = `
+                <div class="project-card-top">
+                    <span class="project-name">${escapeHtml(p.name)}</span>
+                    <button class="btn-mini-run" onclick="event.stopPropagation(); triggerBuild(${p.id})">▶ 构建</button>
+                </div>
+                <div class="project-dir" title="${escapeHtml(p.workDir)}">📁 ${escapeHtml(p.workDir)} · ${stepCount} 个步骤</div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    async function selectProject(projectId) {
+        selectedProjectId = projectId;
+        await loadProjects();
+        const proj = projects.find(p => p.id === projectId);
+        document.getElementById('currentProjLabel').textContent = proj ? proj.name : '';
+        await loadRunHistory(projectId);
+    }
+
+    async function loadRunHistory(projectId) {
+        const runs = await apiFetch(`/api/pipeline/runs?projectId=${projectId}`);
+        const listEl = document.getElementById('runList');
+        listEl.innerHTML = '';
+        if (runs.length === 0) {
+            listEl.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);padding:10px 4px;">暂无构建记录，点击上方「▶ 构建」开始</div>';
+            return;
+        }
+        runs.forEach(r => {
+            const item = document.createElement('div');
+            item.className = 'run-item' + (r.id === activeRunId ? ' active' : '');
+            item.onclick = () => inspectRun(r.id);
+            const durText = r.durationMs ? (r.durationMs + ' ms') : '执行中...';
+            const aiTag = r.aiDiagnosis ? ' · 🤖 已诊断' : '';
+            item.innerHTML = `
+                <div>
+                    <div style="font-size:13.5px;font-weight:600;">Run #${r.id}</div>
+                    <div class="run-meta">${durText}${aiTag}</div>
+                </div>
+                <span class="badge badge-${r.status}">${r.status}</span>
+            `;
+            listEl.appendChild(item);
+        });
+    }
+
+    async function triggerBuild(projectId) {
+        try {
+            if (selectedProjectId !== projectId) {
+                selectedProjectId = projectId;
+                await loadProjects();
+            }
+            const runId = await apiFetch(`/api/pipeline/trigger?projectId=${projectId}`, { method: 'POST' });
+            await loadRunHistory(projectId);
+            await inspectRun(runId);
+        } catch (err) {
+            alert('触发构建失败: ' + err.message);
+        }
+    }
+
+    async function inspectRun(runId) {
+        activeRunId = runId;
+        closeCurrentStream();
+        if (selectedProjectId) {
+            await loadRunHistory(selectedProjectId);
+        }
+
+        const terminal = document.getElementById('terminalBody');
+        terminal.innerHTML = '';
+        document.getElementById('streamStateLabel').textContent = '🟢 LIVE STREAMING...';
+
+        await refreshRunAndStepsSnapshot(runId);
+
+        // 启动步骤进度轮询（仅在任务未结束时每 1 秒刷新步骤条）
+        stepPollTimer = setInterval(() => refreshRunAndStepsSnapshot(runId), 1000);
+
+        // 连接后端 Day 4 编写的 SseEmitter 实时推流接口
+        const es = new EventSource(`/api/pipeline/runs/${runId}/stream`);
+        currentEventSource = es;
+
+        es.addEventListener('log', (e) => {
+            appendTerminalLine(e.data);
+        });
+
+        es.addEventListener('done', async (e) => {
+            document.getElementById('streamStateLabel').textContent = '⏹ STREAM COMPLETED (' + e.data + ')';
+            closeCurrentStream();
+            await refreshRunAndStepsSnapshot(runId);
+            if (selectedProjectId) {
+                await loadRunHistory(selectedProjectId);
+            }
+        });
+
+        es.onerror = () => {
+            document.getElementById('streamStateLabel').textContent = '⏹ STREAM CLOSED';
+            closeCurrentStream();
+            refreshRunAndStepsSnapshot(runId);
+        };
+    }
+
+    async function refreshRunAndStepsSnapshot(runId) {
+        if (runId !== activeRunId) return;
+        try {
+            const [run, steps] = await Promise.all([
+                apiFetch(`/api/pipeline/runs/${runId}`),
+                apiFetch(`/api/pipeline/runs/${runId}/steps`)
+            ]);
+            const proj = projects.find(p => p.id === run.projectId);
+            document.getElementById('stageRunTitle').textContent =
+                `Run #${run.id} · ${proj ? proj.name : ('Project ' + run.projectId)}`;
+            document.getElementById('stageStatusBadge').innerHTML =
+                `<span class="badge badge-${run.status}">${run.status}</span>`;
+            document.getElementById('stageRunStats').textContent =
+                `触发方式: ${run.triggerBy} | 总耗时: ${run.durationMs || 0} ms`;
+
+            renderStepsBar(steps);
+            renderAiCard(run);
+        } catch (ignored) {}
+    }
+
+    function renderStepsBar(steps) {
+        const bar = document.getElementById('stepsBar');
+        if (!steps || steps.length === 0) {
+            bar.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">正在初始化构建步骤...</div>';
+            return;
+        }
+        bar.innerHTML = '';
+        steps.forEach((s, idx) => {
+            if (idx > 0) {
+                const arrow = document.createElement('span');
+                arrow.className = 'step-arrow';
+                arrow.textContent = '➜';
+                bar.appendChild(arrow);
+            }
+            const pill = document.createElement('div');
+            pill.className = `step-pill ${s.status}`;
+            const dur = s.durationMs ? `${s.durationMs}ms` : '';
+            pill.innerHTML = `
+                <div class="step-pill-top">
+                    <span>${s.stepOrder}. ${escapeHtml(s.stepName)}</span>
+                    <span class="badge badge-${s.status}">${s.status} ${dur}</span>
+                </div>
+                <div class="step-pill-cmd" title="${escapeHtml(s.command)}">$ ${escapeHtml(s.command)}</div>
+            `;
+            bar.appendChild(pill);
+        });
+    }
+
+    function renderAiCard(run) {
+        const card = document.getElementById('aiCard');
+        const content = document.getElementById('aiCardContent');
+        if (run.aiDiagnosis && run.aiDiagnosis.trim().length > 0) {
+            card.classList.add('visible');
+            content.textContent = run.aiDiagnosis;
+        } else if (run.status === 'FAILED') {
+            card.classList.add('visible');
+            content.textContent = '⏳ 正在结合报错日志与 Git Diff 生成 AI 排障建议...';
+        } else {
+            card.classList.remove('visible');
+        }
+    }
+
+    function appendTerminalLine(text) {
+        const terminal = document.getElementById('terminalBody');
+        const div = document.createElement('div');
+        let cls = 'log-line';
+        if (text.startsWith('===')) cls += ' log-banner';
+        else if (text.startsWith('>>>')) cls += ' log-step-start';
+        else if (text.startsWith('<<<') && text.includes('SUCCESS')) cls += ' log-step-ok';
+        else if (text.includes('BUILD SUCCESS')) cls += ' log-step-ok';
+        else if (text.startsWith('[AI诊断]') || text.startsWith('--- [AI')) cls += ' log-ai';
+        else if (text.includes('[ERROR]') || text.includes('FAILED') || text.includes('Exception') || text.includes('/ by zero')) cls += ' log-err';
+
+        div.className = cls;
+        div.textContent = text;
+        terminal.appendChild(div);
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function closeCurrentStream() {
+        if (currentEventSource) {
+            currentEventSource.close();
+            currentEventSource = null;
+        }
+        if (stepPollTimer) {
+            clearInterval(stepPollTimer);
+            stepPollTimer = null;
+        }
+    }
+
+    async function reDiagnoseCurrentRun() {
+        if (!activeRunId) return;
+        const btn = document.getElementById('btnReDiagnose');
+        btn.disabled = true;
+        btn.textContent = '诊断中...';
+        try {
+            const diag = await apiFetch(`/api/pipeline/runs/${activeRunId}/diagnose`, { method: 'POST' });
+            document.getElementById('aiCardContent').textContent = diag;
+        } catch (err) {
+            alert('重新诊断失败: ' + err.message);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🔄 重新调用 AI 诊断';
+        }
+    }
+
+    /**
+     * Day 6 招牌演示：一键创建/复用 JUnit 除零故障演练项目并自动触发构建
+     */
+    async function runDivZeroFaultDrill() {
+        const btn = document.getElementById('btnFaultDrill');
+        btn.disabled = true;
+        try {
+            await loadProjects();
+            const drillName = 'junit-divzero-bug-drill';
+            let drillProj = projects.find(p => p.name === drillName);
+
+            if (!drillProj) {
+                const defaultDir = projects.length > 0 ? projects[0].workDir : 'D:/xfg/Harness';
+                const steps = [
+                    { name: '校验 JDK 17 环境', cmd: 'java -version' },
+                    { name: '运行订单均摊单价单测(触发除零Bug)', cmd: 'mvn test -Dtest=DemoOrderPriceCalculatorTest -Ddrill.divzero=true -B' },
+                    { name: '打包构建产物(验证前序失败自动跳过)', cmd: 'echo package-release-jar' }
+                ];
+                drillProj = await apiFetch('/api/projects', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: drillName,
+                        description: 'Day 6 真实 JUnit 除零异常故障拦截与 AI 自动排障演练',
+                        workDir: defaultDir,
+                        stepsConfig: JSON.stringify(steps)
+                    })
+                });
+                await loadProjects();
+            }
+            await triggerBuild(drillProj.id);
+        } catch (err) {
+            alert('启动故障演练失败: ' + err.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    /* 新建项目弹窗交互 */
+    function openCreateModal() {
+        document.getElementById('inpProjName').value = '';
+        document.getElementById('inpProjDesc').value = '';
+        const container = document.getElementById('modalStepsContainer');
+        container.innerHTML = '';
+        addModalStepRow('检查JDK版本', 'java -version');
+        addModalStepRow('执行单元测试', 'mvn test -B');
+        document.getElementById('createModal').classList.add('open');
+    }
+
+    function closeCreateModal() {
+        document.getElementById('createModal').classList.remove('open');
+    }
+
+    function addModalStepRow(name, cmd) {
+        const container = document.getElementById('modalStepsContainer');
+        const row = document.createElement('div');
+        row.className = 'step-row';
+        row.innerHTML = `
+            <input class="step-name-inp" placeholder="步骤名称" value="${escapeHtml(name)}">
+            <input class="step-cmd-inp" placeholder="执行命令，如 mvn test" value="${escapeHtml(cmd)}">
+            <button class="btn-ghost" style="padding:6px 10px;" onclick="this.parentElement.remove()">✕</button>
+        `;
+        container.appendChild(row);
+    }
+
+    async function submitCreateProject() {
+        const name = document.getElementById('inpProjName').value.trim();
+        const description = document.getElementById('inpProjDesc').value.trim();
+        const workDir = document.getElementById('inpWorkDir').value.trim();
+        const rows = document.querySelectorAll('#modalStepsContainer .step-row');
+        const steps = [];
+        rows.forEach(r => {
+            const sName = r.querySelector('.step-name-inp').value.trim();
+            const sCmd = r.querySelector('.step-cmd-inp').value.trim();
+            if (sCmd) steps.push({ name: sName || '构建步骤', cmd: sCmd });
+        });
+
+        if (!name || !workDir || steps.length === 0) {
+            alert('请填写项目名称、工作目录并至少保留 1 个有效命令步骤');
+            return;
+        }
+
+        try {
+            const created = await apiFetch('/api/projects', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    description,
+                    workDir,
+                    stepsConfig: JSON.stringify(steps)
+                })
+            });
+            closeCreateModal();
+            await selectProject(created.id);
+        } catch (err) {
+            alert('创建项目失败: ' + err.message);
+        }
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+</script>
+</body>
+</html>
