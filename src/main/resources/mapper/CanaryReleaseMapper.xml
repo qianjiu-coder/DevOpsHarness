@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xfg.harness.mapper.CanaryReleaseMapper">
+
+    <sql id="Base_Column_List">
+        id, run_id, project_id, stable_version, canary_version,
+        stable_url, canary_url, stable_pid, canary_pid,
+        initial_weight, canary_weight, error_threshold_pct, min_sample_size,
+        status, total_requests, stable_requests, stable_errors,
+        canary_requests, canary_errors, canary_error_rate, canary_avg_latency_ms,
+        rollback_reason, sample_error_log, start_time, end_time, update_time
+    </sql>
+
+    <insert id="insert" parameterType="com.xfg.harness.entity.CanaryRelease"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_canary_release (
+            run_id, project_id, stable_version, canary_version,
+            stable_url, canary_url, stable_pid, canary_pid,
+            initial_weight, canary_weight, error_threshold_pct, min_sample_size,
+            status, start_time
+        ) VALUES (
+            #{runId}, #{projectId}, #{stableVersion}, #{canaryVersion},
+            #{stableUrl}, #{canaryUrl}, #{stablePid}, #{canaryPid},
+            #{initialWeight}, #{canaryWeight}, #{errorThresholdPct}, #{minSampleSize},
+            #{status}, #{startTime}
+        )
+    </insert>
+
+    <select id="selectById" resultType="com.xfg.harness.entity.CanaryRelease">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_canary_release
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByRunId" resultType="com.xfg.harness.entity.CanaryRelease">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_canary_release
+        WHERE run_id = #{runId}
+        LIMIT 1
+    </select>
+
+    <select id="selectActiveByProjectId" resultType="com.xfg.harness.entity.CanaryRelease">
+        SELECT <include refid="Base_Column_List"/>
+        FROM t_canary_release
+        WHERE project_id = #{projectId}
+          AND status = 'CANARY_RUNNING'
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <update id="updateMetricsSnapshot" parameterType="com.xfg.harness.entity.CanaryRelease">
+        UPDATE t_canary_release
+        SET canary_weight = #{canaryWeight},
+            <if test="stablePid != null">stable_pid = #{stablePid},</if>
+            <if test="canaryPid != null">canary_pid = #{canaryPid},</if>
+            total_requests = #{totalRequests},
+            stable_requests = #{stableRequests},
+            stable_errors = #{stableErrors},
+            canary_requests = #{canaryRequests},
+            canary_errors = #{canaryErrors},
+            canary_error_rate = #{canaryErrorRate},
+            canary_avg_latency_ms = #{canaryAvgLatencyMs},
+            <if test="sampleErrorLog != null">sample_error_log = #{sampleErrorLog},</if>
+            update_time = CURRENT_TIMESTAMP
+        WHERE id = #{id}
+          AND status = 'CANARY_RUNNING'
+    </update>
+
+    <update id="casCompleteRelease" parameterType="com.xfg.harness.entity.CanaryRelease">
+        UPDATE t_canary_release
+        SET status = #{status},
+            canary_weight = #{canaryWeight},
+            <if test="stablePid != null">stable_pid = #{stablePid},</if>
+            <if test="canaryPid != null">canary_pid = #{canaryPid},</if>
+            total_requests = #{totalRequests},
+            stable_requests = #{stableRequests},
+            stable_errors = #{stableErrors},
+            canary_requests = #{canaryRequests},
+            canary_errors = #{canaryErrors},
+            canary_error_rate = #{canaryErrorRate},
+            canary_avg_latency_ms = #{canaryAvgLatencyMs},
+            <if test="rollbackReason != null">rollback_reason = #{rollbackReason},</if>
+            <if test="sampleErrorLog != null">sample_error_log = #{sampleErrorLog},</if>
+            end_time = #{endTime}
+        WHERE id = #{id}
+          AND status = 'CANARY_RUNNING'
+    </update>
+
+    <update id="recoverStaleCanaryReleases">
+        UPDATE t_canary_release
+        SET status = 'ROLLED_BACK',
+            canary_weight = 0,
+            rollback_reason = #{rollbackReason},
+            end_time = #{endTime}
+        WHERE status = 'CANARY_RUNNING'
+    </update>
+
+</mapper>
